@@ -1,3 +1,45 @@
+# STRATE α 0.3 — Les profondeurs du vivant
+
+**[Jouer](https://zhugg.github.io/SortieANY/)**
+
+## Refonte plein écran et tactile
+
+Le monde est l’écran du jeu. HUD mauve et ivoire en pixel art, police libre Tiny5 servie localement, cadres à pixels et panneaux escamotables. Atlas, adaptations, mutations, créatures et journal restent accessibles dans la barre inférieure. Le mode immersion masque le HUD.
+
+Sur smartphone : glisser pour explorer, pincer à deux doigts pour zoomer, appui long (480 ms) ou mode Loupe pour inspecter. Les commandes principales mesurent 44 à 56 pixels. Les panneaux deviennent des feuilles inférieures et respectent les zones de sécurité des appareils. Formats portrait et paysage ; CSS `dvh` pour les barres mobiles. Le jeu ne désactive pas le zoom d’accessibilité du navigateur.
+
+## Boucle et progression
+
+1. Stimuler cinq fois pour produire de l’énergie et accélérer les cellules proches.
+2. Acheter Impulsion vitale, Chloroplastes puis Résonance autonome pour amplifier et automatiser la production.
+3. Stabiliser les mutations découvertes par division ; elles ouvrent de nouvelles branches.
+4. Renforcer les membranes et financer les expéditions dans l’Atlas. Les six habitats s’ouvrent dans l’ordre, avec prérequis de divisions, mutations et ressources affichés. Les premières expéditions demandent 120 énergie, 80 biomasse, 40 connaissances, membrane niveau 1, 30 divisions et une mutation stabilisée.
+5. Implanter une colonie dans un habitat ouvert, développer les biocapacités puis faire naître Filtrants, Foreurs et Tisseurs. La microfaune nécessite encore du temps d’évolution et des adaptations ; aucun déblocage payant.
+
+Un objectif contextualisé guide cette boucle en permanence. Les créatures sauvages vivent déjà dans le milieu. Les strates conservent leurs couleurs et architectures distinctes. Une nouvelle partie initialise **7 285 cellules**, avec un plafond de 20 000 cellules et 128 organismes.
+
+Les sauvegardes α 0.2 compatibles sont reprises ; les profondeurs déjà accessibles grâce aux membranes sont ouvertes lors de cette reprise. Les nouveaux déblocages sont conservés dans les sauvegardes complètes. Les prototypes endommagés sont refusés avec option d’export, sans écrasement automatique.
+
+## Performances et validation
+
+Worker pour la simulation, rendu visible à 30 images/s, sprites réutilisés et snapshots en tableaux transférables sans tableaux temporaires par cellule. Les panneaux fermés et leur minicarte ne sont pas redessinés. En arrière-plan, la simulation, le rendu et les sauvegardes périodiques s’arrêtent ; au retour, les gains passifs sont récupérés jusqu’à 24 h sans crise écologique.
+
+**20 tests** couvrent conservation des fluides et gaz, biologie, coûts, hérédité, cycles de vie, sauvegardes et expéditions séquentielles. Mesure locale : 10 000 cellules initiales et 128 organismes, 21 ms par cycle en moyenne, 18 ms médian et 44 ms au 95e percentile. Ces chiffres dépendent de la machine et ne garantissent pas une cadence sur smartphone. Les gestes sont implémentés avec Pointer Events ; les formats responsive sont vérifiés dans le navigateur, sans mesure sur appareil physique.
+
+## Nouveaux assets Fal
+
+Une planche de décors a été générée avec `fal-ai/flux/schnell`, requête `01a18735-2f60-7691-adfa-ad4b18fbe0c3`, puis déclinée en six illustrations d’habitats et reliques du monde : détourage, palette par strate, réduction sans lissage. `assets/provenance-03.json` conserve le modèle, l’URL source et le budget. Réservation prudente de 2 mégapixels × 0,003 USD = **0,006 USD estimés**, une génération, aucune reprise. Les assets et sons de 0.2 sont réutilisés ; le budget cumulé estimé reste inférieur à 0,10 USD, largement sous le plafond de 2 € de la production d’origine (voir conversion de référence ci-dessous). Pas d’appel Fal pendant le jeu.
+
+La police Tiny5 est distribuée avec sa licence SIL Open Font License dans `assets/tiny5-OFL.txt`.
+
+## Développement
+
+Le dossier local `dist/` est publié à la racine de GitHub Pages, sans dépendance d’exécution. `npm start`, `npm run check`, `npm test` et `node tests/benchmark.mjs` permettent de lancer et vérifier le projet local.
+
+---
+
+Les détails du moteur biologique d’origine restent ci-dessous ; les changements de 0.3 ci-dessus priment sur la progression et l’interface décrites dans les notes 0.2.
+
 # STRATE α 0.2 — Le monde devient vivant
 
 **Jouer : https://zhugg.github.io/SortieANY/**
@@ -55,6 +97,6 @@ node tests/benchmark.mjs
 
 Le calcul tourne dans un Web Worker : horloge du monde 12 Hz, fluides 4 Hz, cellules réparties en six cohortes à 2 Hz avec compensation du temps, organismes 2 Hz. Le rendu vise 30 images/s et ne dessine que les éléments visibles. Plafonds : 20 000 cellules et 128 organismes. Les vitesses ×2/×4 demandent davantage de calcul et peuvent ralentir sur une machine limitée.
 
-Les 18 tests couvrent architectures, déterminisme, transferts conservatifs, parois, gaz, biofilms, excavation, coûts et récupération des capacités, achats propres aux lignées, multicellularité, croissance, reproduction, prédation, décomposition, hérédité, extinction, import/export et absence protégée.
+Les tests de base couvrent architectures, déterminisme, transferts conservatifs, parois, gaz, biofilms, excavation, coûts et récupération des capacités, achats propres aux lignées, multicellularité, croissance, reproduction, prédation, décomposition, hérédité, extinction, import/export et absence protégée.
 
 Mesure locale après chauffe, population initiale de 10 000 cellules et 128 organismes : 83 ms de calcul moyen, 73 ms médian et 199 ms au 95e percentile. Ces mesures dépendent de la machine et de sa charge ; ce ne sont pas une garantie de cadence. Les pics de calcul sont isolés du rendu.

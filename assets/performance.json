@@ -1,9 +1,14 @@
 {
-  "cellsRequested": 10000,
-  "organisms": 128,
-  "meanMs": 83,
-  "medianMs": 73,
-  "p95Ms": 199,
-  "targetBudgetMs": 83,
-  "note": "Local warm benchmark; hardware/load dependent."
+  "version": "0.3",
+  "initialCells": 7285,
+  "benchmark": {
+    "requestedCells": 10000,
+    "endingCells": 10225,
+    "organisms": 128,
+    "meanMs": 21,
+    "medianMs": 18,
+    "p95Ms": 44,
+    "physicsHz": 4
+  },
+  "note": "Local measurements, hardware and load dependent; no smartphone frame rate guarantee."
 }
