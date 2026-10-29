@@ -11,20 +11,20 @@ Sur smartphone : glisser pour explorer, pincer à deux doigts pour zoomer, appui
 ## Boucle et progression
 
 1. Stimuler cinq fois pour produire de l’énergie et accélérer les cellules proches.
-2. Acheter Impulsion vitale, Chloroplastes puis Résonance autonome pour amplifier et automatiser la production.
+2. Acheter Impulsion vitale, Chloroplastes puis Résonance autonome pour amplifier et automatiser la production. Les impulsions rechargent aussi les réserves biologiques des cellules proches ; l’automatisation entretient ainsi une colonie même lorsque les nutriments locaux deviennent rares.
 3. Stabiliser les mutations découvertes par division ; elles ouvrent de nouvelles branches.
 4. Renforcer les membranes et financer les expéditions dans l’Atlas. Les six habitats s’ouvrent dans l’ordre, avec prérequis de divisions, mutations et ressources affichés. Les premières expéditions demandent 120 énergie, 80 biomasse, 40 connaissances, membrane niveau 1, 30 divisions et une mutation stabilisée.
 5. Implanter une colonie dans un habitat ouvert, développer les biocapacités puis faire naître Filtrants, Foreurs et Tisseurs. La microfaune nécessite encore du temps d’évolution et des adaptations ; aucun déblocage payant.
 
 Un objectif contextualisé guide cette boucle en permanence. Les créatures sauvages vivent déjà dans le milieu. Les strates conservent leurs couleurs et architectures distinctes. Une nouvelle partie initialise **7 285 cellules**, avec un plafond de 20 000 cellules et 128 organismes.
 
-Les sauvegardes α 0.2 compatibles sont reprises ; les profondeurs déjà accessibles grâce aux membranes sont ouvertes lors de cette reprise. Les nouveaux déblocages sont conservés dans les sauvegardes complètes. Les prototypes endommagés sont refusés avec option d’export, sans écrasement automatique.
+Les sauvegardes α 0.2 compatibles sont reprises ; les profondeurs déjà accessibles grâce aux membranes sont ouvertes lors de cette reprise. Les nouveaux déblocages sont conservés dans les sauvegardes complètes. Une ancienne partie clairsemée est réensemencée une seule fois jusqu’à 7 285 cellules ; les nutriments initiaux sont renouvelés sans retirer les ressources ni adaptations du joueur. Les prototypes endommagés sont refusés avec option d’export, sans écrasement automatique.
 
 ## Performances et validation
 
 Worker pour la simulation, rendu visible à 30 images/s, sprites réutilisés et snapshots en tableaux transférables sans tableaux temporaires par cellule. Les panneaux fermés et leur minicarte ne sont pas redessinés. En arrière-plan, la simulation, le rendu et les sauvegardes périodiques s’arrêtent ; au retour, les gains passifs sont récupérés jusqu’à 24 h sans crise écologique.
 
-**20 tests** couvrent conservation des fluides et gaz, biologie, coûts, hérédité, cycles de vie, sauvegardes et expéditions séquentielles. Mesure locale : 10 000 cellules initiales et 128 organismes, 21 ms par cycle en moyenne, 18 ms médian et 44 ms au 95e percentile. Ces chiffres dépendent de la machine et ne garantissent pas une cadence sur smartphone. Les gestes sont implémentés avec Pointer Events ; les formats responsive sont vérifiés dans le navigateur, sans mesure sur appareil physique.
+**22 tests** couvrent conservation des fluides et gaz, biologie, coûts, hérédité, cycles de vie, sauvegardes et expéditions séquentielles. Mesure locale : 10 000 cellules initiales et 128 organismes, 21 ms par cycle en moyenne, 18 ms médian et 44 ms au 95e percentile. Ces chiffres dépendent de la machine et ne garantissent pas une cadence sur smartphone. Les gestes sont implémentés avec Pointer Events ; les formats responsive sont vérifiés dans le navigateur, sans mesure sur appareil physique.
 
 ## Nouveaux assets Fal
 
