@@ -1,124 +1,300 @@
-import {EXPEDITIONS,zoneStatus,nextObjective} from './progression.mjs';
-import {STRATA,SPECIES,UPGRADES,MUTATIONS,FAMILIES,clamp} from './config.mjs';
-import {WorldRenderer,cellSprite} from './render.mjs';
-import {readWorld,writeWorld,readLegacy,downloadWorld} from './storage.mjs';
-import {Soundscape} from './audio.mjs';
-const $=id=>document.getElementById(id),post=(type,data={})=>worker.postMessage({type,...data});
-const worker=new Worker(new URL('./engine-worker.mjs',import.meta.url),{type:'module'}),world=new WorldRenderer($('world')),audio=new Soundscape();
-let state=null,ready=false,seed=427,species=0,own=true,organismId=null,selected={x:128,y:120},tab='adaptations',quantity=1,tool=null,paused=false,speed=1,lastSave=null,saveError=false,toastTimer,pointer=null,dragged=false,shopKey='',lineageKey='',eventKey='',previewId='impulse',lastEffect='',lastHistory=0,lastNaturalSound=0,inspectMode=false,panel=null,zoneKey='',quest=null;
-const history={energy:[],biomass:[],knowledge:[]},genetics={s:0,a:0,b:1};
-const icons={energy:'ϟ',biomass:'❋',knowledge:'⌘'},num=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
-const fmt=n=>n>=1e9?(n/1e9).toFixed(1).replace('.',',')+' Md':n>=1e6?(n/1e6).toFixed(1).replace('.',',')+' M':n>=10000?(n/1000).toFixed(1).replace('.',',')+' k':num.format(Math.floor(n||0));
-const rate=n=>'+'+(n<10?n.toFixed(1).replace('.',','):fmt(n))+' / s';
-const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const time=t=>String(t/60|0).padStart(2,'0')+':'+String(t%60|0).padStart(2,'0');
-function toast(t){$('toast').textContent=t;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),4500);}
-function selectedOrganism(){return state?.organisms.find(o=>o.id===organismId);}
-function currentLevels(){return state?.lineages[species]||{};}
-function inspect(){post('inspect',{...selected,organismId});}
-function syncSelection(){world.selection={...selected,species,organismId};}
-function resetView(origin){species=0;own=true;organismId=null;selected={...origin};world.camera={x:0,y:0,zoom:matchMedia('(max-width:700px)').matches?1.05:.85};world.resize();world.home(origin);syncSelection();paused=false;speed=1;$('pause-button').textContent='Ⅱ';$('pause-button').classList.remove('active');$('speed-button').textContent='×1';lineageKey='';shopKey='';eventKey='';tool=null;setTool(null);}
-worker.onmessage=async({data:d})=>{
- if(d.type==='ready'){seed=d.seed;ready=true;state=null;resetView(d.origin);$('seed-label').textContent='MONDE '+String(seed).padStart(4,'0');$('loading').hidden=true;if(document.hidden)post('visibility',{hidden:true});if(d.offline>30)toast('Bon retour : '+Math.floor(d.offline/60)+' min de production préservée.');}
- if(d.type==='terrain'){world.setTerrain(d.terrain,seed);if(!$('atlas-panel').hidden)world.minimap($('minimap'));}
- if(d.type==='fluids'){world.fluids=d;}
- if(d.type==='snapshot'){state=d;world.state=d;const o=selectedOrganism();if(o){selected={x:o.x,y:o.y};syncSelection();}else if(organismId){organismId=null;syncSelection();}updateUI();}
- if(d.type==='environment')renderEnvironment(d);
- if(d.type==='impulse'){world.pulses.push({...d,t:performance.now()});const p=world.screen(d.x,d.y);floater(p.x,p.y,'+'+fmt(d.energy)+' ϟ',d.affected?d.affected+' cellules stimulées':'Une impulsion dans le vivant');audio.play('impulse',.65);}
- if(d.type==='result'){if(d.message)toast(d.message);if(d.ok){if(d.sound)audio.play(d.sound,.65);if(Number.isInteger(d.zone)){zoneKey='';layerGo(d.zone);closePanels();}if(d.upgrade){previewId=d.upgrade;shopKey='';}if(d.message==='Capacité biologique activée.')setTool(null);updateUI();inspect();}}
- if(d.type==='save'){lastSave=d.data;try{await writeWorld(d.data);$('save-status').textContent='MONDE SAUVEGARDÉ · SUR CET APPAREIL';if(d.manual)toast('Votre monde est sauvegardé.');}catch(err){$('save-status').textContent='EXPORT CONSEILLÉ';if(!saveError){toast('Stockage local indisponible. Exportez votre monde dans les options.');saveError=true;}}if(d.exported)downloadWorld(d.data);}
- if(d.type==='error'){toast(d.message);if(d.operation==='init'){$('loading').innerHTML='<h2>Cette partie n’a pas pu s’ouvrir.</h2><p>Les options permettent de l’exporter ou de créer un monde.</p>';$('settings').showModal();}}
-};
-worker.onerror=()=>{$('simulation-status').textContent='MOTEUR INTERROMPU';toast('La simulation a été interrompue. Rechargez la page pour reprendre la dernière sauvegarde.');};
-async function boot(){let saved=null;try{saved=await readWorld();}catch{toast('Le stockage local est indisponible. Pensez à exporter votre partie.');}const legacy=readLegacy();if(legacy){$('legacy-export').hidden=false;if(!saved)toast('Nouveau monde α 0.2. Votre ancienne partie reste exportable dans les options.');}lastSave=saved;post('init',{save:saved,seed});}
-boot();
-document.addEventListener('pointerdown',()=>audio.unlock().catch(()=>{}),{once:true});
-document.addEventListener('keydown',()=>audio.unlock().catch(()=>{}),{once:true});
+import { Slide, strata, genes } from './life.mjs'
+import { Lens, preview } from './lens.mjs'
+import { Soundscape } from './audio.mjs'
 
-function renderLineages(){if(!state)return;const key=state.unlocked.join(',')+'-'+species+'-'+own;if(key!==lineageKey){lineageKey=key;$('lineages').innerHTML=SPECIES.map((s,i)=>'<button class="lineage '+(species===i?'selected ':'')+(!state.unlocked.includes(i)?'wild':'')+'" data-species="'+i+'"><canvas width="36" height="36" data-cell-icon="'+i+'"></canvas><span><strong>'+s.name+'</strong><small id="lineage-'+i+'">'+s.trait+'</small></span><i>'+(!state.unlocked.includes(i)?'◇':'↗')+'</i></button>').join('');}
- if($('atlas-panel').hidden)return;for(let i=0;i<7;i++){const el=$('lineage-'+i);if(el)el.textContent=state.unlocked.includes(i)?fmt(state.population.bySpecies[i].owned)+' cellules':'Espèce sauvage';const icon=document.querySelector('[data-cell-icon="'+i+'"]');if(icon)world.portrait(icon,i,state.lineages[i]);}$('lineage-count').textContent=String(state.unlocked.length).padStart(2,'0')+' / 07';}
-function updateUI(){if(!state)return;for(const k of ['energy','biomass','knowledge']){$(k).textContent=fmt(state.resources[k]);$(k+'-rate').textContent=rate(state.rates[k]);}
- renderProgression();renderLineages();if(panel&&panel!=='atlas'&&panel!=='journal')renderShop();const L=currentLevels(),p=state.population.bySpecies[species],o=selectedOrganism();
- $('population').textContent=fmt(state.population.total);$('world-count').textContent=fmt(state.population.total)+' CELLULES';$('world-fauna').textContent=state.population.organisms+' CRÉATURES';$('fauna-count').textContent=state.population.organisms;$('clock').textContent='CYCLE '+String(1+(state.time/60|0)).padStart(3,'0')+' · '+time(state.time);
- $('impulse-yield').innerHTML='+'+fmt((7+(L.impulse||0)*5)*(1+state.combo*.05))+' énergie <small>/ impulsion</small>';$('impulse-radius').textContent='Rayon biologique de '+(22+(L.impulse||0)*2)+' m'+(L.auto?' · autonome':'');$('combo-value').textContent='×'+(1+state.combo*.05).toFixed(1).replace('.',',');$('combo-bar').style.width=state.combo*5+'%';
- const f=o?FAMILIES.find(f=>f.id===o.family):null;$('observer-name').textContent=o?f.name:SPECIES[species].name;$('observer-trait').textContent=o?f.role+' · '+(o.own?'votre lignée':'faune sauvage'):SPECIES[species].trait+' · '+(own?'votre lignée':'espèce sauvage');$('observer-id').textContent=o?'ORGANISME '+String(o.id).padStart(3,'0'):'LIGNÉE '+String(species+1).padStart(2,'0');$('observer-status').textContent=o?({egg:'Œuf · éclosion après 60 s',juvenile:'Juvénile · croissance en cours',adult:'Adulte · '+(f.ability||'population sauvage'),corpse:'Décomposition · retour à la matière'})[o.stage]:'Appui long ou Loupe : inspecter.';
- $('observer-pop').textContent=o?o.reserve.toFixed(0)+' rés.':fmt(own?p.owned:p.total);$('observer-health').textContent=Math.round((o?o.health:p.health)*100)+' %';$('observer-generation').textContent=String(o?o.gen:p.gen).padStart(2,'0');world.portrait($('portrait'),species,L,o);$('implant').disabled=!state.unlocked.includes(species)||state.resources.biomass<40;$('organism-ability').hidden=!(o?.own&&o.stage==='adult');if(o?.own&&o.stage==='adult')$('organism-ability').textContent=f.ability;
- $('selected-name').textContent=o?f.name:species===0&&own?'Colonie originelle':SPECIES[species].name;$('selected-description').textContent=o?({egg:'Œuf',juvenile:'Juvénile',adult:'Adulte',corpse:'Retour au milieu'})[o.stage]+' · '+(o.own?'votre lignée':'sauvage'):fmt(own?p.owned:p.total)+' cellules · '+(own?'votre lignée':'sauvages');
- const percent=clamp((state.zones?.length||1)/6*100,0,100);$('horizon-percent').textContent=Math.floor(percent)+' %';$('horizon-bar').style.width=percent+'%';$('horizon-title').textContent=quest?.title||'La vie change d’échelle.';$('horizon-copy').textContent=quest?.copy||'Explorez de nouveaux habitats.';$('era-copy').innerHTML=state.time<1800?'La multicellularité<br>dans '+Math.ceil((1800-state.time)/60)+' min.':'La microfaune<br>transforme votre monde.';document.querySelectorAll('.era-track i').forEach((el,i)=>el.style.background=i===0||i===1&&L.adhesion||i===2&&state.time>=1800?'#ad8cbb':'#ddd0e1');
- const newMutations=state.discovered.filter(id=>!state.stabilized.includes(id)).length;$('mutation-count').textContent=newMutations;$('nav-mutations').textContent=newMutations;$('nav-mutations').hidden=!newMutations;
- const ek=state.events.map(e=>e.id).join('|');if(ek!==eventKey){eventKey=ek;$('events').innerHTML=state.events.slice(0,3).map(e=>'<div class="event"><time>'+time(e.time)+'</time><span class="event-icon">'+({mutation:'✧',upgrade:'↗',birth:'❋',crisis:'!',ability:'⋈',death:'·',discovery:'◇'})[e.kind]+'</span><span>'+safe(e.text)+'</span></div>').join('');}
- for(const e of state.effects){const key=e.kind+'-'+e.time;if(e.kind==='mutation'&&key!==lastEffect){lastEffect=key;audio.play('mutation',.35);}if(e.kind==='predation'&&performance.now()-lastNaturalSound>12000){lastNaturalSound=performance.now();audio.play('predation',.2);}}
- const required={oxygen:'metabolism',acid:'secretion',weave:'adhesion'};document.querySelectorAll('[data-ability]').forEach(b=>b.classList.toggle('locked',!L[required[b.dataset.ability]]));
- $('performance').textContent=paused?'PAUSE':Math.round(state.averageMs)+' ms / cycle · ×'+speed;inspect();
- if(performance.now()-lastHistory>1300){for(const k of Object.keys(history)){history[k].push(state.resources[k]);if(history[k].length>35)history[k].shift();spark(k);}lastHistory=performance.now();}
+const $=id=>document.getElementById(id)
+const lens=new Lens($('scope')), sound=new Soundscape()
+const panel=$('panel'), keys=new Set()
+const touch=matchMedia('(pointer:coarse)').matches
+const palette=['none','hue-rotate(70deg)','hue-rotate(45deg)','none','hue-rotate(28deg)','none']
+const fmt=n=>String(n).padStart(2,'0')
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('strates.'+key))??fallback}catch{return fallback}}
+const write=(key,value)=>{try{localStorage.setItem('strates.'+key,JSON.stringify(value))}catch{}}
+let record=Number(read('best',0))||0
+let game=new Slide(lens.width,lens.height), paused=false, target=null, waiting=false
+let transition=0
+let lastLife='', previous=0, accumulator=0, nextHud=0
+const movement=touch?'Touchez pour nager.':'Clic ou flèches pour nager.'
+function soundLabel(){
+  const label=sound.settings.muted?'Activer le son':'Couper le son'
+  $('sound').setAttribute('aria-label',label)
+  $('sound').title=label
+  $('sound').querySelector('use').setAttribute('href',sound.settings.muted?'#silent':'#speaker')
 }
-function renderEnvironment(e){const gas=world.mode==='gas';const rows=gas?[['Oxygène gazeux',e.gasO2,'#a9cdb1'],['CO₂',e.gasCO2,'#b798c3'],['Gaz anaérobies',e.gasMethane,'#e5b56b']]:[['Nutriments',e.nutrient,'#a9bfa2'],['O₂ dissous',e.oxygen,'#96b7c2'],['Eau',e.water*100,'#9db3c7']];$('environment-bars').innerHTML=rows.map(([name,value,color])=>'<div class="environment-row"><span>'+name+'</span><i><b style="width:'+clamp(value,0,100)+'%;background:'+color+'"></b></i><span>'+Math.round(value)+' %</span></div>').join('');$('diagnosis').textContent=e.water<.08?'Habitat asséché : cherchez un bassin ou ouvrez un passage.':e.oxygen<8&&species!==0?'Manque d’oxygène : stimulez une branche photosynthétique.':e.nutrient<8?'Nourriture rare : les recycleuses et les courants peuvent aider.':e.flow>5?'Le courant transporte la matière et déplace les organismes.':e.film>.2?'Le biofilm abrite les cellules et freine la circulation.':'Un habitat riche favorise divisions et symbioses.';}
-function price(u,q=1){const L=currentLevels();let sum=0;for(let i=0;i<q;i++)sum+=Math.ceil(u.cost*1.48**((L[u.id]||0)+i));return sum;}
-function preview(){const before=$('preview-before'),after=$('preview-after');if(!before||!state)return;const L=currentLevels();world.portrait(before,species,L);world.portrait(after,species,{...L,[previewId]:(L[previewId]||0)+1});$('preview-label').innerHTML='PROCHAINE ADAPTATION<br><b>'+safe(UPGRADES.find(u=>u.id===previewId).anatomy)+'</b>';}
-function renderShop(force=false){if(!state)return;const L=currentLevels(),key=[tab,species,own,quantity,state.discovered.join(),state.stabilized.join(),state.unlocked.join(),Object.values(L).join()].join('|');
- if(force||key!==shopKey){shopKey=key;const box=$('evolution-content');
-  if(tab==='adaptations'){box.innerHTML='<div class="shop-heading"><span>ADAPTER · '+safe(SPECIES[species].name.toUpperCase())+'</span><div class="buy-modes"><button data-quantity="1" class="'+(quantity===1?'active':'')+'">×1</button><button data-quantity="10" class="'+(quantity===10?'active':'')+'">×10</button></div></div><div class="evolution-preview"><canvas id="preview-before" width="64" height="48"></canvas><span id="preview-label"></span><canvas id="preview-after" width="64" height="48"></canvas></div>'+UPGRADES.map(u=>'<article class="adaptation" data-preview="'+u.id+'"><span class="adaptation-icon">'+u.icon+'</span><div><h3>'+u.name+'</h3><p>'+u.description+'</p><span class="anatomy">'+u.anatomy+'</span></div><div><span class="adaptation-level" id="level-'+u.id+'"></span><button class="buy" data-buy="'+u.id+'" aria-label="Améliorer '+u.name+'"></button></div></article>').join('')+'<p class="shop-note">CHAQUE ACHAT TRANSFORME CETTE BRANCHE ET SES DESCENDANTS.</p>';preview();}
-  if(tab==='mutations'){box.innerHTML='<p class="panel-copy">'+fmt(state.divisions)+' divisions · '+state.stabilized.length+' mutations stabilisées.<br>La diversité invente de nouveaux chemins.</p>'+MUTATIONS.map(m=>{const known=state.discovered.includes(m.id),done=state.stabilized.includes(m.id);return'<article class="mutation '+(!known?'latent':'')+'"><div><h3>'+m.name+'</h3><span class="tag">'+(done?'ACQUISE':known?'NOUVELLE':'LATENTE')+'</span></div><p>'+(known?m.description:'Apparaît après '+m.requirement+' divisions de votre lignée.')+'</p><button class="buy" data-mutation="'+m.id+'">'+(done?'Mutation stabilisée':known?'Stabiliser · '+m.cost+' ⌘':m.requirement+' divisions')+'</button></article>';}).join('');}
-  if(tab==='fauna'){box.innerHTML='<p class="panel-copy">Des descendants complexes, une faune autonome. L’éclosion d’un œuf prend 60 s, puis son organisme grandit avant de se reproduire.</p>'+FAMILIES.map((f,i)=>'<article class="fauna-card"><header><canvas width="96" height="72" data-family-icon="'+f.id+'"></canvas><div><h3>'+f.plural+'</h3><span>'+f.role.toUpperCase()+' · '+(f.wild?'SAUVAGE':'VOTRE LIGNÉE')+'</span></div></header><p>'+f.description+'</p><div class="fauna-counts"><span id="count-'+f.id+'">0 organismes</span><span id="stage-'+f.id+'"></span></div>'+(f.wild?'<p class="shop-note">OBSERVEZ-LES DANS LE MONDE · ALT + CLIC</p>':'<button class="buy" data-hatch="'+f.id+'"></button>')+'</article>').join('');paintFamilyIcons();}
-  if(tab==='network'){box.innerHTML='<p class="panel-copy">Le milieu n’est pas un décor. Chaque transformation nourrit une autre forme de vie.</p><div class="food-web">Lumière → cellules → oxygène<br>Courants → particules → filtrants<br>Colonies → brouteurs → chasseurs<br>Restes → recycleuses → nutriments</div><div class="network-stats">'+[['filtered','Matière filtrée'],['excavated','Roches dissoutes'],['woven','Réseaux tissés'],['shared','Réserves partagées']].map(([id,label])=>'<div><strong id="network-'+id+'">0</strong><span>'+label.toUpperCase()+'</span></div>').join('')+'</div><div class="panel-heading"><h2>Assembler un génotype</h2><span>DEUX TRAITS</span></div><p class="panel-copy">Deux mutations stabilisées ouvrent l’hybridation. Les nouveaux traits se transmettent lors des divisions.</p><div class="gene-field"><label for="gene-s">BRANCHE PARENTE</label><select id="gene-s">'+state.unlocked.map(s=>'<option value="'+s+'" '+(genetics.s===s?'selected':'')+'>'+SPECIES[s].name+'</option>').join('')+'</select></div>'+['a','b'].map(k=>'<div class="gene-field"><label for="gene-'+k+'">TRAIT '+(k==='a'?'01':'02')+'</label><select id="gene-'+k+'">'+['Assimilation +20 % / entretien +15 %','Mobilité +50 %','Tolérance thermique +20 °C','Réserves accrues / division ralentie'].map((t,i)=>'<option value="'+i+'" '+(genetics[k]===i?'selected':'')+'>'+t+'</option>').join('')+'</select></div>').join('')+'<button class="buy" id="create-branch" style="width:100%">Implanter un génotype · 100 ⌘ + 40 ❋</button><p class="shop-note">CIBLE : '+Math.round(selected.y)+' M · DEUX TRAITS DIFFÉRENTS.</p>';}
- }
- if(tab==='adaptations')for(const u of UPGRADES){const b=document.querySelector('[data-buy="'+u.id+'"]'),level=L[u.id]||0,max=level>=(u.max||30);$('level-'+u.id).textContent='NIV. '+String(level).padStart(2,'0');b.disabled=!state.unlocked.includes(species)||max||state.resources[u.resource]<price(u);b.textContent=max?'MAX':fmt(price(u,Math.min(quantity,(u.max||30)-level)))+' '+icons[u.resource];b.title=quantity===10?'Acheter jusqu’à 10 niveaux selon vos ressources':u.description;}
- if(tab==='mutations')for(const m of MUTATIONS)document.querySelector('[data-mutation="'+m.id+'"]').disabled=!state.discovered.includes(m.id)||state.stabilized.includes(m.id)||state.resources.knowledge<m.cost;
- if(tab==='fauna')for(const f of FAMILIES){const group=state.organisms.filter(o=>o.family===f.id&&o.stage!=='corpse');$('count-'+f.id).textContent=group.length+' organismes';$('stage-'+f.id).textContent=group.filter(o=>o.stage==='adult').length+' adultes';if(!f.wild){const b=document.querySelector('[data-hatch="'+f.id+'"]'),readyAt=state.time>=f.unlockAt,adapted=state.unlocked.some(s=>state.lineages[s][f.trait]>=2);b.disabled=!readyAt||!adapted||state.resources.biomass<f.cost||state.resources.knowledge<f.knowledge;b.textContent=!readyAt?'Évolution dans '+Math.ceil((f.unlockAt-state.time)/60)+' min':!adapted?(f.trait==='adhesion'?'Adhésion':'Glandes')+' niveau 2 requis':'Créer un œuf · '+f.cost+' ❋ + '+f.knowledge+' ⌘';}}
- if(tab==='network'){for(const id of ['filtered','excavated','woven','shared'])$('network-'+id).textContent=fmt(state.network[id]);$('create-branch').disabled=state.stabilized.length<2||state.resources.knowledge<100||state.resources.biomass<40;}
+function unlock(){sound.unlock().catch(()=>{})}
+function chime(combo){
+  const ctx=sound.context
+  if(!ctx || sound.settings.muted) return
+  const o=ctx.createOscillator(), vol=ctx.createGain(), now=ctx.currentTime
+  const hz=[0,349,440,523,659,784][combo]
+  o.frequency.setValueAtTime(hz*.65,now)
+  o.frequency.exponentialRampToValueAtTime(hz,now+.05)
+  vol.gain.setValueAtTime(.001,now)
+  vol.gain.exponentialRampToValueAtTime(.27,now+.014)
+  vol.gain.exponentialRampToValueAtTime(.001,now+.38)
+  o.connect(vol).connect(sound.fx)
+  o.start()
+  o.stop(now+.4)
 }
-function paintFamilyIcons(){document.querySelectorAll('[data-family-icon]').forEach(canvas=>{const family=canvas.dataset.familyIcon;world.portrait(canvas,0,{}, {family,stage:'adult',age:200,id:1,x:0,y:0,angle:0,own:false,gen:2});});}
-function spark(key){const c=$('chart-'+key).getContext('2d'),v=history[key];c.clearRect(0,0,54,22);if(v.length<2)return;const low=Math.min(...v),range=Math.max(1,Math.max(...v)-low);c.strokeStyle={energy:'#bea170',biomass:'#91ab8e',knowledge:'#ac8bb8'}[key];c.lineWidth=1;c.beginPath();v.forEach((n,i)=>{const x=i/(v.length-1)*52,y=20-(n-low)/range*17;i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();}
-function floater(x,y,text,sub){if(world.reduced)return;const el=document.createElement('div');el.className='floater';el.style.left=clamp(x,40,world.width-120)+'px';el.style.top=clamp(y,110,world.height-30)+'px';el.textContent=text;const small=document.createElement('small');small.textContent=sub;el.append(small);$('floaters').append(el);setTimeout(()=>el.remove(),1050);}
-function setTool(id){const needed={oxygen:'metabolism',acid:'secretion',weave:'adhesion'}[id];if(id&&needed&&!currentLevels()[needed]){toast('Adaptation requise : '+UPGRADES.find(u=>u.id===needed).name+' niveau 1.');return;}closePanels();tool=tool===id&&id?null:id;document.querySelectorAll('[data-ability]').forEach(b=>b.classList.toggle('selected',b.dataset.ability===tool));$('target-hint').hidden=!tool;$('world').style.cursor=tool?'cell':'crosshair';}
-function focusSpecies(s){species=s;own=state.unlocked.includes(s);organismId=null;if(own){post('select',{species:s});const p=state.population.bySpecies[s];if(p.owned)selected={x:p.x,y:p.y};}else{for(let j=0;j<state.packed.length;j+=8)if(state.packed[j+2]===s){selected={x:state.packed[j],y:state.packed[j+1]};break;}}syncSelection();world.home(selected);shopKey='';lineageKey='';updateUI();}
-function stimulate(){if(!state?.unlocked.includes(species)){toast('Choisissez une branche de votre lignée à gauche pour la stimuler.');return;}if(ready)post('stimulate',{...selected,species});}
-function inspectPoint(p){let fauna=null,fd=18**2;for(const o of state.organisms){const d=(o.x-p.x)**2+(o.y-p.y)**2;if(d<fd){fauna=o;fd=d;}}if(fauna){organismId=fauna.id;selected={x:fauna.x,y:fauna.y};}else{let nearest=-1,d=16**2;for(let j=0;j<state.packed.length;j+=8){const dd=(state.packed[j]-p.x)**2+(state.packed[j+1]-p.y)**2;if(dd<d){nearest=j;d=dd;}}if(nearest>=0){species=state.packed[nearest+2];own=!!state.packed[nearest+3];organismId=null;selected={x:state.packed[nearest],y:state.packed[nearest+1]};if(own)post('select',{species});}}syncSelection();shopKey='';updateUI();}
-function layerGo(layer){if(!state?.zones?.includes(layer)){toast('Habitat verrouillé : ouvrez-le depuis l’atlas.');openPanel('atlas');return;}world.camera.y=layer*256;world.clamp();mapUI();}
-function mapUI(){if(!ready)return;const visible=world.height/world.scale,y=world.camera.y,layer=clamp((y+visible*.28)/256|0,0,5),s=STRATA[layer];document.documentElement.style.setProperty('--biome',s.color);$('biome-name').textContent=s.name;$('biome-id').textContent='STRATE '+String(layer+1).padStart(2,'0')+' · '+s.subtitle.toUpperCase();$('biome-environment').textContent=s.temp+' °C · '+(layer===0?'lumière & photosynthèse':layer===1?'racines & symbioses':layer===2?'courants & oxygène':layer===3?'matière & décomposition':layer===4?'minéraux & chimiosynthèse':'chaleur & gaz');$('map-depth').textContent='−'+Math.round(y+visible*.5)+' M';$('zoom-label').textContent=Math.round(world.camera.zoom*100)+' %';
- const step=world.camera.zoom<.7?100:50;let html='';for(let d=Math.ceil(y/step)*step;d<y+visible;d+=step)html+='<span class="depth-tick" style="top:'+((d-y)*world.scale)+'px">'+(d?'−'+d:'0')+'</span>';$('depth-ruler').innerHTML=html;document.querySelectorAll('[data-layer]').forEach(b=>b.classList.toggle('active',Number(b.dataset.layer)===layer));const p=world.screen(selected.x,selected.y),tag=$('selected-label');tag.style.display=p.y>-15&&p.y<world.height-30&&p.x>15&&p.x<world.width?'flex':'none';tag.style.left=clamp(p.x+15,38,world.width-210)+'px';tag.style.top=clamp(p.y-65,105,world.height-65)+'px';if(!$('atlas-panel').hidden)world.minimap($('minimap'));}
-world.onFrame=mapUI;
-$('strata').innerHTML=STRATA.map((s,i)=>'<button class="stratum '+(i===0?'active':'')+'" style="--stratum:'+s.color+'" data-layer="'+i+'"><span>'+String(i+1).padStart(2,'0')+'</span><span><strong>'+s.name+'</strong><small>'+s.subtitle.toUpperCase()+'</small></span><b>−'+i*256+'</b></button>').join('');
-$('strata').addEventListener('click',e=>{const unlock=e.target.closest('[data-open-zone]');if(unlock){post('openZone',{zone:Number(unlock.dataset.openZone)});return;}const b=e.target.closest('[data-layer]');if(b){const i=Number(b.dataset.layer);if(state?.zones?.includes(i)){layerGo(i);closePanels();}else toast(zoneStatus(state,i).reason);}});
-$('lineages').addEventListener('click',e=>{const b=e.target.closest('[data-species]');if(b&&state){focusSpecies(Number(b.dataset.species));closePanels();}});
-document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{world.mode=b.dataset.view;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));inspect();}));
-document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-selected',String(x===b));});renderShop(true);}));
-$('evolution-content').addEventListener('click',e=>{const buy=e.target.closest('[data-buy]'),q=e.target.closest('[data-quantity]'),m=e.target.closest('[data-mutation]'),h=e.target.closest('[data-hatch]');if(buy)post('buy',{id:buy.dataset.buy,quantity,species});if(q){quantity=Number(q.dataset.quantity);renderShop(true);}if(m)post('stabilize',{id:m.dataset.mutation});if(h)post('hatch',{family:h.dataset.hatch,...selected});if(e.target.closest('#create-branch'))post('branch',{species:genetics.s,a:genetics.a,b:genetics.b,...selected});});
-$('evolution-content').addEventListener('pointerover',e=>{const row=e.target.closest('[data-preview]');if(row&&previewId!==row.dataset.preview){previewId=row.dataset.preview;preview();}});
-$('evolution-content').addEventListener('change',e=>{if(e.target.id==='gene-s')genetics.s=Number(e.target.value);if(e.target.id==='gene-a')genetics.a=Number(e.target.value);if(e.target.id==='gene-b')genetics.b=Number(e.target.value);});
-$('organism-ability').addEventListener('click',()=>{const o=selectedOrganism();if(o?.own)post('ability',{id:({filter:'filter',borer:'acid',weaver:'weave'})[o.family],...selected,species,organismId:o.id});});$('stimulate').addEventListener('click',stimulate);$('implant').addEventListener('click',()=>post('seed',{species,...selected}));document.querySelectorAll('[data-ability]').forEach(b=>b.addEventListener('click',()=>{const o=selectedOrganism();if(o?.own&&o.stage==='adult'){const id={filter:'filter',borer:'acid',weaver:'weave'}[o.family];if(id===b.dataset.ability){post('ability',{id,...selected,species,organismId:o.id});return;}}setTool(b.dataset.ability);}));
-const canvas=$('world');canvas.addEventListener('wheel',e=>{e.preventDefault();const b=canvas.getBoundingClientRect();if(e.shiftKey||e.ctrlKey)world.zoom(e.deltaY>0?.91:1.1,e.clientX-b.left,e.clientY-b.top);else{world.camera.y+=e.deltaY/world.scale*.85;world.camera.x+=e.deltaX/world.scale*.85;world.clamp();}mapUI();},{passive:false});
-const touches=new Map();let gesture=null,longPress=null,longFired=false;
-function stopLong(){clearTimeout(longPress);longPress=null;}
-canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('pointerdown',e=>{if(!ready)return;canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touches.size===1){pointer={x:e.clientX,y:e.clientY,camX:world.camera.x,camY:world.camera.y,alt:e.altKey};dragged=false;longFired=false;if(e.pointerType==='touch')longPress=setTimeout(()=>{if(!dragged&&touches.size===1){longFired=true;const b=canvas.getBoundingClientRect();inspectPoint(world.point(e.clientX-b.left,e.clientY-b.top));openInspector();navigator.vibrate?.(15);}},480);}else{stopLong();dragged=true;pointer=null;const [a,b]=[...touches.values()];gesture={distance:Math.hypot(a.x-b.x,a.y-b.y)};}});
-canvas.addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;const prev=touches.get(e.pointerId);touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touches.size>1){stopLong();const [a,b]=[...touches.values()],distance=Math.hypot(a.x-b.x,a.y-b.y),rect=canvas.getBoundingClientRect();if(gesture&&gesture.distance>5)world.zoom(distance/gesture.distance,(a.x+b.x)/2-rect.left,(a.y+b.y)/2-rect.top);gesture={distance};mapUI();return;}if(!pointer)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;if(Math.abs(dx)+Math.abs(dy)>9){dragged=true;stopLong();}if(dragged){world.camera.x=pointer.camX-dx/world.scale;world.camera.y=pointer.camY-dy/world.scale;world.clamp();mapUI();}});
-function endPointer(e){stopLong();touches.delete(e.pointerId);if(e.type==='pointerup'&&!dragged&&!longFired&&pointer&&state){const b=canvas.getBoundingClientRect(),p=world.point(e.clientX-b.left,e.clientY-b.top);if(pointer.alt||inspectMode){inspectPoint(p);openInspector();}else if(tool)post('ability',{id:tool,...p,species,organismId:selectedOrganism()?.own?organismId:null});else{selected=p;organismId=null;syncSelection();stimulate();inspect();}}pointer=null;if(!touches.size)gesture=null;else dragged=true;}
-canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
-$('minimap').addEventListener('click',e=>{const b=$('minimap').getBoundingClientRect();world.camera.y=(e.clientY-b.top)/b.height*1536-world.height/world.scale/2;world.clamp();mapUI();});$('zoom-in').addEventListener('click',()=>{world.zoom(1.2);mapUI();});$('zoom-out').addEventListener('click',()=>{world.zoom(1/1.2);mapUI();});$('home-button').addEventListener('click',()=>{if(state)focusSpecies(state.unlocked.includes(species)?species:0);});
-function pause(value){paused=value;post('pause',{value});$('pause-button').textContent=value?'▶':'Ⅱ';$('pause-button').setAttribute('aria-label',value?'Reprendre la simulation':'Mettre en pause');$('pause-button').classList.toggle('active',value);$('simulation-status').textContent=value?'MONDE EN PAUSE':'SIMULATION ACTIVE';audio.pauseAmbient(value);}
-$('pause-button').addEventListener('click',()=>pause(!paused));$('speed-button').addEventListener('click',()=>{speed=speed===4?1:speed*2;post('speed',{value:speed});$('speed-button').textContent='×'+speed;});
-document.addEventListener('keydown',e=>{if(e.code==='Escape'){setTool(null);closePanels();return;}if(['INPUT','SELECT','TEXTAREA','BUTTON','A'].includes(document.activeElement?.tagName)||$('settings').open||$('guide').open)return;if(e.code==='Space'){e.preventDefault();if(!e.repeat)stimulate();}if(e.code==='KeyP')pause(!paused);if(e.code==='ArrowDown'||e.code==='ArrowUp'){e.preventDefault();world.camera.y+=e.code==='ArrowDown'?35:-35;world.clamp();mapUI();}if(['Digit1','Digit2','Digit3'].includes(e.code))setTool(['oxygen','acid','weave'][Number(e.code.at(-1))-1]);});
-$('settings-toggle').addEventListener('click',()=>$('settings').showModal());document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));$('guide-toggle').addEventListener('click',()=>{$('settings').close();$('guide').showModal();});
-$('sound-toggle').addEventListener('click',()=>{const muted=audio.mute();$('sound-toggle').textContent=muted?'♩':'♫';$('sound-toggle').setAttribute('aria-label',muted?'Activer le son':'Couper le son');});for(const id of ['master','effects','ambient']){const input=$('volume-'+id);input.value=audio.settings[id]*100;input.addEventListener('input',()=>{audio.settings[id]=Number(input.value)/100;audio.apply();});}
-$('export').addEventListener('click',()=>{if(ready)post('save',{exported:true});else if(lastSave)downloadWorld(lastSave);});$('save-now').addEventListener('click',()=>post('save',{manual:true}));$('legacy-export').addEventListener('click',()=>{const d=readLegacy();if(d)downloadWorld(d,'strate-archive-alpha-01');});
-$('import').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>35_000_000)throw Error('Fichier trop volumineux.');post('import',{save:JSON.parse(await f.text())});}catch(err){toast(err.message);}e.target.value='';});
-$('new-world').addEventListener('click',()=>{if(!confirm('Créer un nouveau monde remplacera votre partie α 0.2. Exportez-la avant de continuer si vous souhaitez la conserver.'))return;for(const k of Object.keys(history))history[k]=[];post('init',{seed:1+Math.floor(Math.random()*999999)});$('settings').close();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){post('save');post('visibility',{hidden:true});audio.pauseAmbient(true);}else{post('visibility',{hidden:false});post('pause',{value:paused});audio.pauseAmbient(paused);}});window.addEventListener('pagehide',()=>{post('save');});
-new ResizeObserver(()=>{world.resize();mapUI();}).observe($('viewport'));world.resize();
-for(const im of Object.values(world.art))im.addEventListener('load',()=>{if(tab==='fauna')paintFamilyIcons();});
-if('serviceWorker'in navigator)navigator.serviceWorker.getRegistrations().then(rs=>{const scope=new URL('./',location.href).href;for(const r of rs)if(r.scope===scope)r.unregister();}).catch(()=>{});
+$('sound').onclick=()=>{sound.mute();unlock();soundLabel()}
+soundLabel()
+$('fullscreen').hidden=!document.fullscreenEnabled
+$('fullscreen').onclick=async()=>{
+  try{if(document.fullscreenElement) await document.exitFullscreen()
+  else await document.documentElement.requestFullscreen()}catch{}
+}
+document.addEventListener('fullscreenchange',()=>{
+  $('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Quitter le plein écran':'Plein écran')
+})
+function resetInput(){
+  keys.clear()
+  target=null
+}
+function layout(){
+  const idle=game.state==='idle'
+  document.body.classList.toggle('playing',!idle)
+  $('home').hidden=$('population').hidden=!idle
+  $('hud').hidden=$('stage').hidden=$('pause').hidden=idle
+  $('record').hidden=!record
+  $('record').textContent='Record   '+record+' pts'
+  $('step').textContent='Strate '+fmt(game.level+1)+' / 06'
+  $('name').textContent=strata[game.level][0]
+  const slide=['lame','spirale','fievre'][Math.floor(game.level/2)]
+  $('field').style.backgroundImage='url("./assets/'+slide+'.webp")'
+  $('field').style.filter=palette[game.level]
+  resetInput()
+  lens.effects=[]
+  lens.trail=[]
+  if(!idle) lens.effectsFor([{kind:'pulse',x:game.w/2,y:game.h/2,radius:game.range}])
+  updateHud()
+}
+function updateHud(){
+  const s=game
+  const pop=s.cells.length+s.hunters.length+(s.player?1:0)
+  if(s.state==='idle'){$('pop').textContent=pop;return}
+  const stamp=s.hp+'-'+s.maxHp
+  if(stamp!==lastLife){
+    $('life').innerHTML=Array.from({length:s.maxHp},(_,i)=>'<i class="'+(i<s.hp?'live':'')+'"></i>').join('')
+    $('life').setAttribute('aria-label',s.hp+' points de vie sur '+s.maxHp)
+    lastLife=stamp
+  }
+  $('score').textContent=s.score+' pts'+(s.combo>1?'  ×'+s.combo:'')
+  $('stats').textContent=pop+' organismes   /   '+s.divisions+' divisions'
+  $('bar').style.width=s.count/s.goal*100+'%'
+  $('target').textContent=s.count+' / '+s.goal
+  $('pulse').style.setProperty('--fill',100*(1-s.delay/s.cooldown)+'%')
+  $('pulseName').textContent=s.delay>0?s.delay.toFixed(1)+' s':'Onde'
+  let tip=''
+  if(!s.level){
+    if(waiting) tip=movement+' Visez les dorées.'
+    else if(s.count<2 && s.elapsed<6) tip='Absorbez les cellules dorées. Évitez les rouges.'
+    else if(!s.delay && s.elapsed<14) tip=(touch?'Touchez Onde':'Appuyez sur Espace')+' pour attirer les dorées et repousser les rouges.'
+  }else if(waiting || s.elapsed<4) tip=strata[s.level][2]
+  if($('help').textContent!==tip) $('help').textContent=tip
+  $('stats').hidden=!!tip
+}
 
-function closePanels(){panel=null;$('atlas-panel').hidden=true;$('evolution-panel').hidden=true;$('journal-panel').hidden=true;$('evolution-panel').classList.remove('inspecting');document.querySelectorAll('[data-panel]').forEach(b=>b.classList.remove('active'));}
-function openPanel(id){const same=panel===id;closePanels();if(same)return;panel=id;if(id==='atlas'){$('atlas-panel').hidden=false;renderLineages();renderProgression();}else if(id==='journal'){$('journal-panel').hidden=false;}else{tab=id;$('evolution-panel').hidden=false;document.querySelectorAll('[data-tab]').forEach(b=>{const yes=b.dataset.tab===tab;b.classList.toggle('active',yes);b.setAttribute('aria-selected',String(yes));});renderShop(true);}document.querySelectorAll('[data-panel]').forEach(b=>b.classList.toggle('active',b.dataset.panel===id));}
-function openInspector(){closePanels();panel='inspect';$('evolution-panel').hidden=false;$('evolution-panel').classList.add('inspecting');}
-document.querySelectorAll('[data-panel]').forEach(b=>b.addEventListener('click',()=>openPanel(b.dataset.panel)));
-document.querySelectorAll('[data-dismiss]').forEach(b=>b.addEventListener('click',closePanels));
-$('inspect-toggle').addEventListener('click',()=>{inspectMode=!inspectMode;$('inspect-toggle').setAttribute('aria-pressed',String(inspectMode));toast(inspectMode?'Loupe active : touchez une cellule ou une créature.':'Un toucher stimule à nouveau le vivant.');});
-$('immersive-toggle').addEventListener('click',()=>{closePanels();document.body.classList.toggle('immersive');$('immersive-toggle').setAttribute('aria-label',document.body.classList.contains('immersive')?'Afficher le HUD':'Masquer le HUD');});
-$('quest-action').addEventListener('click',()=>{if(!quest)return;if(quest.action==='stimulate')stimulate();else openPanel(quest.action);});
-function renderProgression(){if(!state)return;quest=nextObjective(state);$('quest-title').textContent=quest.title;$('quest-copy').textContent=quest.copy;$('quest-action').textContent=quest.label;$('quest-progress').style.width=clamp(quest.value/quest.max*100,0,100)+'%';
- const zones=state.zones||[0];world.unlockedDepth=(Math.max(...zones)+1)*256;
- const key=[zones.join(),state.divisions,state.stabilized.length,...state.lineages.map(l=>l.membrane),...Object.values(state.resources).map(v=>Math.floor(v/10))].join('|');if($('atlas-panel').hidden||zoneKey===key)return;zoneKey=key;
- $('strata').innerHTML=EXPEDITIONS.map((z,i)=>{const status=zoneStatus(state,i);return '<button class="stratum '+(!status.open?'locked':'')+'" style="--stratum:'+z.color+'" data-layer="'+i+'"><img class="zone-art" src="./assets/biome-'+i+'.png" alt=""><span><strong>'+String(i+1).padStart(2,'0')+' '+z.name+'</strong><small>'+(status.open?z.subtitle.toUpperCase():status.reason)+'</small></span><b>'+(status.open?'↗':'◇')+'</b></button>'+(!status.open&&zones.includes(i-1)?'<div class="zone-detail"><b>NOUVEL HABITAT · '+i*256+' M</b><p>'+status.reason+'</p><span class="cost">'+z.cost.energy+' ϟ + '+z.cost.biomass+' ❋ + '+z.cost.knowledge+' ⌘</span><button data-open-zone="'+i+'" '+(!status.ready?'disabled':'')+'>Ouvrir cet habitat →</button></div>':'');}).join('');
+function show(kicker,title,content,actions=[],wide=false){
+  resetInput()
+  panel.classList.toggle('wide',wide)
+  panel.innerHTML='<div class="eyebrow">'+kicker+'</div><h2 id="heading">'+title+'</h2>'+content
+  if(actions.length){
+    const row=document.createElement('div')
+    row.className='buttons'
+    for(const [caption,fn,style] of actions){
+      const b=document.createElement('button')
+      b.className=style||'primary'
+      b.textContent=caption
+      b.onclick=fn
+      row.append(b)
+    }
+    panel.append(row)
+  }
+  if(!panel.open) panel.showModal()
+  panel.querySelector('button')?.focus({preventScroll:true})
+  panel.scrollTop=0
 }
+function close(){
+  panel.close()
+  paused=false
+  sound.pauseAmbient(false)
+  resetInput()
+  document.activeElement?.blur()
+}
+function menu(){
+  close()
+  game=new Slide(lens.width,lens.height)
+  waiting=false
+  layout()
+}
+function start(){
+  close()
+  unlock()
+  sound.play('water',.55)
+  if(game.state!=='idle') game=new Slide(lens.width,lens.height)
+  game.start()
+  waiting=true
+  layout()
+}
+function guide(){
+  show('Protocole de survie','Comment jouer',
+    '<p><strong>'+movement+'</strong> Maintenez et faites glisser pour guider votre cellule en continu.</p>'+
+    '<p>Absorbez les <b class="gold">cellules dorées</b> pour remplir la jauge. Enchaînez les prises en moins de 2,3 secondes pour multiplier vos points.</p>'+
+    '<p>Les <b class="red">prédateurs rouges</b> dévorent vos proies et vous coûtent une vie au contact. Déclenchez une <strong>onde</strong> avec le bouton ou la touche Espace pour les repousser et attirer les dorées.</p>'+
+    '<p>À chaque strate, choisissez une mutation et récupérez une vie. Survivez aux six strates.</p>',
+    paused?[['Retour',pauseMenu]]:[['Jouer',start],['Retour',close,'secondary']])
+}
+function pauseMenu(){
+  if(game.state!=='play') return
+  paused=true
+  sound.pauseAmbient(true)
+  const traits=Object.entries(game.traits).map(([k,n])=>genes[k][0]+(n>1?' ×2':'')).join(' · ')
+  show('Strate '+fmt(game.level+1)+' / 06','Pause',
+    '<p>'+game.cells.length+' cellules · '+game.divisions+' divisions · '+game.eaten+(game.eaten>1?' proies dévorées':' proie dévorée')+' par les prédateurs</p>'+
+    (traits?'<p><strong>Mutations</strong><br>'+traits+'</p>':''),
+    [['Reprendre',close],['Aide',guide,'secondary'],['Quitter la partie',menu,'text']])
+}
+function finish(){
+  const s=game
+  if(s.state==='choice'){
+    show('Strate '+fmt(s.level+1)+' terminée   /   '+s.score+' pts','Choisissez une mutation',
+      '<p>Prochaine strate <strong>· '+strata[s.level+1][0]+'</strong>. '+strata[s.level+1][2]+'</p><div class="choices"></div><p>Votre membrane récupère un point de vie.</p>',[],true)
+    for(const key of s.options){
+      const [name,desc]=genes[key]
+      const b=document.createElement('button')
+      b.innerHTML='<canvas width="320" height="240"></canvas><strong>'+name+(s.traits[key]?' II':'')+'</strong><span>'+desc+'</span>'
+      preview(b.firstChild,key,s.traits)
+      b.onclick=()=>{
+        s.evolve(key)
+        sound.play('mutation',.6)
+        close()
+        waiting=true
+        layout()
+      }
+      panel.querySelector('.choices').append(b)
+    }
+    panel.querySelector('button').focus({preventScroll:true})
+  }else{
+    const victory=s.state==='won'
+    const best=s.score>record
+    record=Math.max(s.score,record)
+    write('best',record)
+    show('Strate '+fmt(s.level+1)+' / 06   ·   '+strata[s.level][0],victory?'Métamorphose':'Lyse cellulaire',
+      (victory?'<canvas class="result" width="320" height="240"></canvas>':'')+'<p>'+(victory?'Votre lignée a traversé les six strates.':'Votre membrane a cédé. Une onde bien placée peut repousser plusieurs prédateurs à la fois.')+'</p>'+
+      '<p><strong>'+s.score+' points</strong> · '+(best?'Nouveau record':'Record de '+record+' pts')+'</p>'+
+      '<p>'+s.total+' cellules absorbées · '+s.divisions+' divisions observées</p>',
+      [['Rejouer',start],['Accueil',menu,'secondary']])
+    if(victory) preview(panel.querySelector('canvas'),null,s.traits)
+  }
+}
+$('start').onclick=start
+$('guide').onclick=guide
+$('pause').onclick=pauseMenu
+function pulse(){
+  if(game.state!=='play'||paused) return
+  waiting=false
+  game.pulse()
+}
+$('pulse').onclick=pulse
+panel.oncancel=e=>{
+  e.preventDefault()
+  if(game.state==='idle'||paused) close()
+}
+
+const controls=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','d','w','s','z','q'])
+window.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey) return
+  const key=e.key.length===1?e.key.toLowerCase():e.key
+  if(panel.open){
+    if(e.repeat && (key===' '||key==='Enter')) e.preventDefault()
+    if(key==='p' && paused && !e.repeat) close()
+    return
+  }
+  if(game.state!=='play') return
+  if(key==='Escape'||key==='p'){
+    e.preventDefault()
+    if(!e.repeat) pauseMenu()
+  } else if(key===' '){
+    e.preventDefault()
+    if(!e.repeat) pulse()
+  }else if(controls.has(key)){
+    e.preventDefault()
+    keys.add(key)
+    target=null
+    waiting=false
+  }
+})
+window.addEventListener('keyup',e=>keys.delete(e.key.length===1?e.key.toLowerCase():e.key))
+const scope=$('scope')
+function aim(e){
+  target={x:e.clientX/lens.zoom,y:(e.clientY-lens.margin)/lens.zoom}
+  waiting=false
+}
+scope.onpointerdown=e=>{
+  if(game.state!=='play'||!e.isPrimary || e.button!==0) return
+  scope.setPointerCapture(e.pointerId)
+  aim(e)
+}
+scope.onpointermove=e=>{
+  if(scope.hasPointerCapture(e.pointerId) && game.state==='play') aim(e)
+  else lens.aim=e.clientX/innerWidth-.5
+}
+scope.onpointercancel=resetInput
+function leave(){
+  resetInput()
+  if(game.state==='play' && !paused) pauseMenu()
+}
+window.addEventListener('blur',leave)
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){leave();sound.context?.suspend()}
+  else {previous=0;sound.context?.resume()}
+})
+window.addEventListener('resize',()=>{
+  lens.resize()
+  game.resize(lens.width,lens.height)
+  resetInput()
+})
+
+function tick(){
+  const is=(...k)=>Number(k.some(v=>keys.has(v)))
+  let x=is('ArrowRight','d')-is('ArrowLeft','a','q')
+  let y=is('ArrowDown','s')-is('ArrowUp','w','z')
+  if(target){
+    x=(target.x-game.player.x)/40
+    y=(target.y-game.player.y)/40
+  }
+  game.step(1/60,x,y)
+  if(game.events.length){
+    lens.effectsFor(game.events)
+    for(const e of game.events){
+      if(e.kind==='meal') chime(e.combo)
+      if(e.kind==='hurt') sound.play('predation',.75)
+      if(e.kind==='pulse') sound.play('ability',.6)
+      if(e.kind==='growth') sound.play('upgrade',.8)
+    }
+    game.events=[]
+  }
+  if(game.state!=='play' && game.state!=='idle'){
+    transition=matchMedia('(prefers-reduced-motion: reduce)').matches?.01:.68
+    accumulator=1/60
+    resetInput()
+  }
+}
+function frame(now){
+  const dt=previous?Math.min(.1,(now-previous)/1000):0
+  previous=now
+  if(transition>0){
+    transition=Math.max(0,transition-dt)
+    game.time+=dt
+    if(!transition) finish()
+  }else if(!panel.open && !waiting){
+    accumulator+=dt
+    while(accumulator>=1/60 && !panel.open){tick();accumulator-=1/60}
+  }
+  if(waiting && !panel.open) game.time+=dt
+  if(!panel.open) lens.draw(game,dt,transition)
+  if(now>=nextHud){updateHud();nextHud=now+75}
+  requestAnimationFrame(frame)
+}
+layout()
+requestAnimationFrame(frame)

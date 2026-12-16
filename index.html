@@ -1,52 +1,59 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#302737"><meta name="description" content="STRATE : un monde procédural en pixel art, façonné par les cellules, les organismes, l'eau et les gaz."><title>STRATE · Les profondeurs du vivant</title><link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./interface.css"></head>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#061414">
+  <meta name="description" content="Pilotez une cellule parmi des centaines d’organismes vivants. Absorbez, mutez et survivez aux six strates sous le microscope.">
+  <title>STRATES — Survie cellulaire</title>
+  <link rel="icon" href="./favicon.svg">
+  <link rel="preload" href="./assets/anton.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/vitreola.webp" as="image">
+  <link rel="stylesheet" href="./style.css">
+</head>
 <body>
-<header class="masthead">
- <a class="brand" href="./"><span class="brand-glyph">✣</span><span>STRATE<small>LES PROFONDEURS DU VIVANT</small></span></a>
- <div class="resource-strip">
-  <div class="resource" data-resource="energy"><span class="resource-symbol">ϟ</span><div><label>ÉNERGIE</label><strong id="energy">120</strong><small id="energy-rate">+0 / s</small></div><canvas id="chart-energy" width="54" height="22"></canvas></div>
-  <div class="resource" data-resource="biomass"><span class="resource-symbol">❋</span><div><label>MATIÈRE VIVANTE</label><strong id="biomass">85</strong><small id="biomass-rate">+0 / s</small></div><canvas id="chart-biomass" width="54" height="22"></canvas></div>
-  <div class="resource" data-resource="knowledge"><span class="resource-symbol">⌘</span><div><label>CONNAISSANCES</label><strong id="knowledge">30</strong><small id="knowledge-rate">+0 / s</small></div><canvas id="chart-knowledge" width="54" height="22"></canvas></div>
- </div>
- <div class="header-actions"><span class="alpha">ALPHA 0.3</span><button id="sound-toggle" class="square-button" aria-label="Couper le son" title="Son organique & rétro">♫</button><button id="settings-toggle" class="square-button" aria-label="Options et sauvegarde">☷</button></div>
-</header>
-<section class="quest pixel-panel" aria-label="Objectif actuel"><span class="quest-mark">✦</span><div><small>PROCHAINE ÉVOLUTION</small><strong id="quest-title">Éveiller la colonie</strong><p id="quest-copy">Stimulez, adaptez et ouvrez de nouveaux habitats.</p><div class="quest-progress"><i id="quest-progress"></i></div></div><button id="quest-action">Stimuler</button></section>
-<main class="workspace">
- <aside class="atlas-panel game-panel" id="atlas-panel" aria-label="Atlas et lignées" hidden><button class="panel-close" data-dismiss aria-label="Fermer l’atlas">×</button>
-  <div class="expedition"><span class="eyebrow">UN ÉCOSYSTÈME À INVENTER</span><h1>ATLAS DU VIVANT</h1><div class="world-reference"><span id="seed-label">MONDE 0427</span><span><i class="live-dot"></i> VIVANT</span></div></div>
-  <div class="panel-heading"><h2>Votre lignée</h2><span id="lineage-count">01 / 07</span></div><div id="lineages" class="lineages"></div><p class="panel-copy">Ouvrez un habitat, adaptez vos membranes puis implantez une colonie. Les habitants sauvages restent observables.</p>
-  <div class="panel-heading strata-heading"><h2>Atlas des profondeurs</h2><span>1 536 M</span></div><nav id="strata" aria-label="Les six strates"></nav>
-  <div class="atlas-bottom"><canvas id="minimap" width="64" height="384" aria-label="Minicarte : cliquer pour se déplacer"></canvas><div><span class="eyebrow">L’ÉCHELLE DU VIVANT</span><strong id="population">0</strong><span>cellules · <b id="fauna-count">0</b> organismes</span><div class="era-track"><i></i><i></i><i></i></div><p id="era-copy">La multicellularité<br>se dessine à 30 minutes.</p></div></div>
- </aside>
-
- <section class="simulation-panel">
-  <div class="simulation-toolbar"><div class="mode-tabs" role="group" aria-label="Couches de simulation"><button class="active" data-view="life">Vivant</button><button data-view="water">Eau</button><button data-view="gas">Gaz</button><button data-view="nutrient">Nutriments</button><button data-view="heat">Chaleur</button><button data-view="network">Réseaux</button></div><div class="zoom"><button id="zoom-out" aria-label="Dézoomer">−</button><span id="zoom-label">85 %</span><button id="zoom-in" aria-label="Zoomer">+</button></div></div>
-  <div class="world-viewport" id="viewport">
-   <canvas id="world" tabindex="0" aria-label="Monde vivant. Cliquez pour stimuler, Alt plus clic pour inspecter, molette pour descendre, Maj plus molette pour zoomer."></canvas>
-   <div class="biome-caption"><span class="eyebrow" id="biome-id">STRATE 01 · BASSINS DE LUMIÈRE</span><h2 id="biome-name">Le berceau</h2><p id="biome-environment">19 °C · photosynthèse · eau douce</p></div>
-   <div id="depth-ruler" aria-hidden="true"></div>
-   <div class="world-commands"><button id="inspect-toggle" aria-pressed="false" aria-label="Mode inspection tactile">⌕</button><button id="immersive-toggle" aria-label="Masquer le HUD">◫</button><button id="home-button" aria-label="Revenir à votre colonie" title="Votre colonie">⌖</button><button id="pause-button" aria-label="Mettre en pause" title="Pause [P]">Ⅱ</button><button id="speed-button" title="Vitesse de simulation">×1</button></div>
-   <div class="selected-label" id="selected-label"><span class="tiny-swatch"></span><div><strong id="selected-name">Colonie originelle</strong><small id="selected-description">Une lignée, mille possibles</small></div><span>↗</span></div>
-   <div class="map-key" id="map-key"><span><i></i> VOTRE LIGNÉE</span><span><i></i> ESPÈCES SAUVAGES</span><span id="map-depth">−120 M</span></div>
-   <div id="target-hint" hidden>Ciblez le milieu près d’une colonie · Échap pour annuler</div>
-   <div id="floaters" aria-hidden="true"></div>
-   <div id="loading"><span class="loading-symbol">✣</span><h2>Le monde prend forme.</h2><p>Les premières circulations s’éveillent…</p></div>
-  </div>
-  <div class="impulse-dock"><div><span class="eyebrow">UN PETIT GESTE. MILLE POSSIBLES.</span><strong id="impulse-yield">+7 énergie <small>/ impulsion</small></strong><span class="dock-note" id="impulse-radius">Rayon biologique de 22 m</span></div><button id="stimulate" class="stimulate"><span>ϟ</span> STIMULER <kbd>ESPACE</kbd></button><div class="resonance"><div><span>RÉSONANCE</span><strong id="combo-value">×1,0</strong></div><div class="resonance-track"><i id="combo-bar"></i></div><small>Vos gestes se répondent.</small></div></div>
-  <div class="ability-dock"><div><span class="eyebrow">FAÇONNER PAR LE VIVANT</span><small>Choisir, puis cibler dans le monde.</small></div><button data-ability="oxygen" title="Chloroplastes niveau 1 · 25 biomasse et 45 énergie"><b>◌</b><span>Oxygéner<small>LIBÉRER DES BULLES</small></span><i>1</i></button><button data-ability="acid" title="Glandes sécrétrices niveau 1 · 35 biomasse et 45 énergie"><b>⋗</b><span>Dissoudre<small>OUVRIR LA ROCHE</small></span><i>2</i></button><button data-ability="weave" title="Adhésion cellulaire niveau 1 · 25 biomasse et 45 énergie"><b>⋈</b><span>Tisser<small>RALENTIR LE COURANT</small></span><i>3</i></button></div>
-  <div class="chronicle" id="journal-panel" hidden><button class="panel-close" data-dismiss aria-label="Fermer le journal">×</button><div class="panel-heading"><h2><i class="live-dot"></i> Journal du vivant</h2><span id="clock">CYCLE 001 · 00:00</span></div><div id="events" aria-live="polite"></div></div>
- </section>
-
- <aside class="evolution-panel game-panel" id="evolution-panel" aria-label="Évolution" hidden><button class="panel-close" data-dismiss aria-label="Fermer les évolutions">×</button>
-  <section class="horizon"><div class="panel-heading"><span class="eyebrow">PROCHAIN CHANGEMENT D’ÉCHELLE</span><span id="horizon-percent">0 %</span></div><h2 id="horizon-title">Des cellules aux organismes.</h2><p id="horizon-copy">Développez l’adhésion. Le premier œuf devient possible à 30 min.</p><div class="horizon-track"><i id="horizon-bar"></i></div><div class="horizon-stages"><span>01 · CELLULES</span><span>02 · RÉSEAUX</span><span>03 · FAUNE</span></div></section>
-  <div class="evolution-tabs" role="tablist" aria-label="Progression"><button class="active" role="tab" aria-selected="true" data-tab="adaptations">Adaptations</button><button role="tab" aria-selected="false" data-tab="mutations">Mutations <b id="mutation-count">0</b></button><button role="tab" aria-selected="false" data-tab="fauna">Faune</button><button role="tab" aria-selected="false" data-tab="network">Gènes</button></div>
-  <div id="evolution-content" class="evolution-content" role="tabpanel"></div>
-  <section class="observer"><div class="panel-heading"><h2>À la loupe</h2><span id="observer-id">LIGNÉE 01</span></div><div class="observed-identity"><canvas id="portrait" width="80" height="64"></canvas><div><h3 id="observer-name">Primordiales</h3><span id="observer-trait">Photosynthèse · votre lignée</span><small id="observer-status">Un milieu, une infinité d’interactions.</small></div></div><div class="observer-stats"><div><span>Population</span><strong id="observer-pop">180</strong></div><div><span>Vitalité</span><strong id="observer-health">100 %</strong></div><div><span>Génération</span><strong id="observer-generation">01</strong></div></div><div id="environment-bars"></div><div class="observer-footer"><p id="diagnosis">Les nutriments et la lumière font grandir votre colonie.</p><button id="organism-ability" hidden>Activer</button><button id="implant">Implanter <span>40 ❋</span></button></div></section>
- </aside>
-</main>
-<nav class="game-nav" aria-label="Actions du jeu"><button data-panel="atlas"><b>▤</b><span>ATLAS</span></button><button data-panel="adaptations"><b>✣</b><span>ADAPTER</span></button><button data-panel="mutations"><b>✦</b><span>MUTATIONS</span><i id="nav-mutations">0</i></button><button data-panel="fauna"><b>♧</b><span>CRÉATURES</span></button><button data-panel="journal"><b>≡</b><span>JOURNAL</span></button></nav>
-<footer class="statusbar"><span><i class="live-dot"></i><b id="simulation-status">SIMULATION ACTIVE</b><em>/</em><span id="performance">12 cycles / s</span></span><span id="footer-instructions">CLIC · STIMULER <i>/</i> ALT + CLIC · INSPECTER <i>/</i> GLISSER · EXPLORER</span><span id="save-status">SAUVEGARDE LOCALE · INDEXEDDB</span></footer>
-<div class="world-census"><strong id="world-count">7 285 CELLULES</strong><span id="world-fauna">15 CRÉATURES</span></div><div id="toast" role="status"></div>
-<dialog id="settings"><button class="close-dialog" data-close="settings" aria-label="Fermer">×</button><span class="eyebrow">LE VIVANT SE SOUVIENT</span><h2>Votre monde, votre rythme.</h2><p>La simulation et les sauvegardes restent sur cet appareil. Pendant votre absence, jusqu’à 24 heures de production sont préservées, sans crise écologique.</p><div class="settings-actions"><button id="export">↓ Exporter ce monde</button><label>↑ Importer une partie<input id="import" type="file" accept="application/json,.json"></label><button id="save-now">◇ Sauvegarder maintenant</button><button id="legacy-export" hidden>↶ Exporter l’archive α 0.1</button><button id="guide-toggle">? Guide du vivant</button></div><div class="sound-settings"><h3>Paysage sonore <span>FAL · ORGANIQUE & RÉTRO</span></h3><label>Volume général<input id="volume-master" type="range" min="0" max="100"></label><label>Effets biologiques<input id="volume-effects" type="range" min="0" max="100"></label><label>Ambiance aquatique<input id="volume-ambient" type="range" min="0" max="100"></label></div><button id="new-world" class="danger-button">Créer un nouveau monde…</button><p class="credit">Images & sons générés avec Fal. Pixel art et simulation composés pour STRATE.</p></dialog>
-<dialog id="guide"><button class="close-dialog" data-close="guide" aria-label="Fermer">×</button><span class="eyebrow">GUIDE DU VIVANT</span><h2>Tout est relié.</h2><ol><li><b>Stimulez votre lignée.</b> Un clic apporte de l’énergie, recharge les réserves et accélère les cellules proches. L’automatisation entretient ensuite votre colonie. Les achats font pousser de vrais organes visibles.</li><li><b>Suivez la matière.</b> L’eau transporte la nourriture, les bulles remontent et les cadavres nourrissent les recycleuses. Les vues Eau, Gaz et Nutriments expliquent le milieu.</li><li><b>Adaptez une branche.</b> Sélectionnez une lignée à gauche : chaque adaptation change uniquement ses descendants. Stabilisez les mutations pour découvrir de nouvelles espèces.</li><li><b>Façonnez le monde.</b> Chloroplastes, glandes et adhésion débloquent les biocapacités. Choisissez une capacité puis cliquez près de votre colonie : oxygéner, dissoudre ou tisser.</li><li><b>Changez d’échelle.</b> À partir de 30 minutes de simulation, l’adhésion niveau 2 permet les Filtrants. Les Foreurs suivent à 35 min et les Tisseurs à 40 min. Leurs œufs grandissent et leurs adultes transforment l’habitat.</li><li><b>Explorez.</b> Glissez pour explorer. Pincez à deux doigts pour zoomer. Un appui long ou le mode Loupe inspecte le vivant. Ouvrez les strates dans l’Atlas, puis implantez vos colonies avec des membranes adaptées. P : pause. Échap : annuler une capacité.</li></ol><button class="primary-button" data-close="guide">Laisser la vie inventer →</button></dialog>
-<script type="module" src="./main.mjs"></script></body></html>
+  <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19m-8-8 8 8-8 8"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q5-2 10 1 5-3 10-1V5q-6-2-10 1v14"/></symbol>
+    <symbol id="stop" viewBox="0 0 24 24"><path stroke-width="4" d="M8 4v16m8 0V4"/></symbol>
+    <symbol id="burst" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7"/><path d="M2 8q-2 4 0 8M22 8q2 4 0 8"/></symbol>
+  </svg>
+  <div id="field"></div>
+  <canvas id="scope" aria-label="Milieu microscopique animé"></canvas>
+  <header>
+    <div id="population"><i></i><span id="pop"></span> organismes</div>
+    <div id="stage" hidden><span id="step"></span><b id="name"></b></div>
+    <nav>
+      <button class="tool" id="sound" aria-label="Couper le son"><svg><use href="#speaker"/></svg></button>
+      <button class="tool" id="fullscreen" aria-label="Plein écran"><svg><use href="#expand"/></svg></button>
+      <button class="tool" id="pause" aria-label="Pause" hidden><svg><use href="#stop"/></svg></button>
+    </nav>
+  </header>
+  <main id="home">
+    <section class="intro">
+      <div class="kicker"><span class="bars"></span>Survie cellulaire</div>
+      <h1>STRATES</h1>
+      <p>Absorbez les cellules dorées. Mutez pour survivre aux six strates.</p>
+      <div class="actions">
+        <button id="start" class="primary">Jouer <svg><use href="#arrow"/></svg></button>
+        <button id="guide" class="text"><svg><use href="#book"/></svg>Comment jouer</button>
+      </div>
+    </section>
+    <div id="scale"><span>50 µm</span></div>
+    <div id="label"><small>Fig. 01</small> <em>Vitreola mirabilis</em></div>
+    <div id="record" hidden></div>
+  </main>
+  <section id="hud" hidden aria-label="Plongée">
+    <div id="vitals"><div id="life"></div><span id="score"></span></div>
+    <div id="progress"><div><i></i><span id="target"></span></div><div class="track"><div id="bar"></div></div></div>
+    <div id="help" role="status"></div>
+    <button id="pulse"><svg><use href="#burst"/></svg><span id="pulseName">Onde</span><kbd>Espace</kbd></button>
+    <div id="stats"></div>
+  </section>
+  <dialog id="panel" aria-labelledby="heading"></dialog>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
