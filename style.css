@@ -107,16 +107,16 @@ dialog.wide{width:min(875px,95vw)}
 
 body:not(.playing) #scope,dialog canvas,#inspector canvas{mix-blend-mode:screen}
 body.playing #field{display:none}
-body.overview :is(#depth,#zooms,#dock,#notice,#chem){display:none}
+body.overview :is(#depth,#zooms,#dock,#notice,#chem,#habitat,#layer,#tray){display:none}
 body.overview #hud:after{content:'Choisissez une strate pour y plonger';position:absolute;bottom:22px;width:100%;text-align:center;font:14px Plex;color:var(--ice)}
 body.overview #hud{background:none}
-#depth{padding:3px 4px;background:#01111085;border-radius:4px}
+#depth{padding:4px;background:#011110ad;border-radius:3px}
 #where{padding:4px 8px;background:#041716b8;border-radius:6px}
 @media(max-width:500px){#where{padding:2px 3px}}
 
 body.playing #scope{cursor:grab}
 body.aiming #scope{cursor:crosshair}
-#hud{--glass:#041716e8;--pad:clamp(12px,2.4vw,36px);background:linear-gradient(#010d0ce8,transparent 16%,transparent 78%,#010908d6)}
+#hud{--glass:#041516ed;--pad:clamp(12px,1.9vw,34px);background:linear-gradient(#010d0ce8,transparent 16%,transparent 78%,#010908d6)}
 .top,#depth,#zooms,#dock,#pilot,#notice,#inspector,#chem{position:absolute}
 .top,.round,#timeline,#powers,#pilot,.tabs,.row,#journal,#where,#pulse,#quest{display:flex;align-items:center}
 .top{top:max(18px,env(safe-area-inset-top));left:var(--pad);right:var(--pad);gap:16px}
@@ -126,30 +126,49 @@ body.aiming #scope{cursor:crosshair}
 #where small,#vigor,.mono{color:var(--ice)}
 .round,#journal,#timeline,#zooms,#powers,#inspector,#pilot,#quest,#notice,#chem{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);border-radius:8px}
 .round,#timeline button,#zooms button{min-width:44px;min-height:44px;font-size:21px}
-#timeline{position:absolute;left:50%;transform:translateX(-50%);padding:0 9px}
+#timeline{margin-left:auto;padding:0 6px}
 #timeline button{font-size:16px}
 #timeline #speed{font-size:16px;color:var(--ice)}
 #date{margin:0 9px 0 6px;padding:3px 0 3px 15px;border-left:1px solid var(--line)}
-#journal{margin-left:auto;min-height:46px;padding:0 17px}
+#journal,#layer{min-height:46px;padding:0 15px}
 #depth,#zooms{display:grid;top:47%;transform:translateY(-50%)}
-#depth{left:var(--pad);gap:0}
-#depth button{position:relative;color:#c5dcd5;justify-content:flex-start;min-height:clamp(38px,6.1vh,60px);min-width:50px;gap:11px;text-shadow:0 1px 5px #000}
-#depth button:before{content:'';height:70%;border-left:2px solid #dbfff755}
-#depth button.active:before{border-left:4px solid var(--coral);box-shadow:0 0 14px #ff5e3a9c}
-#depth button.active{color:var(--paper);font-weight:bold;font-size:16px}
+#depth{left:var(--pad);gap:4px}
+#depth button{position:relative;color:#c5dcd5;justify-content:flex-start;height:clamp(36px,6.1vh,60px);min-width:57px;gap:9px;text-shadow:0 1px 5px #000}
+#depth button:before{content:'';height:100%;width:21px;border-left:2px solid var(--tone);background:var(--plate) left center/auto 115%;opacity:.64}
+#depth button.active:before{border-left:3px solid var(--tone);opacity:1}
+#depth button.active{color:var(--tone);font-weight:bold;font-size:15px;background:#ffffff1a}
 #zooms{right:var(--pad);min-width:56px}
 #zooms #magnify{font-size:11px;letter-spacing:0;min-height:34px}
-#layer{border-top:1px solid var(--line)}
-#chem{right:var(--pad);top:calc(47% + 96px);padding:10px;font-size:10px}
-#chem i{display:block;height:4px;background:linear-gradient(to right,#4288ff,#1fffd9,#eeff42,#ff6037);margin:5px 0}
+#layer,#tray{background:var(--glass);border:1px solid var(--line);border-radius:6px}
+#layer.activeLayer,#layer[aria-expanded=true]{background:var(--water);color:#071513}
+#habitat{display:grid;gap:3px;justify-items:start;padding:4px 12px 4px 18px;font:12px/1.48 Plex;text-shadow:1px 1px 5px #000;border-left:1px solid var(--line);white-space:nowrap}
+#tide{color:var(--water);text-transform:uppercase;letter-spacing:.08em}
+#tray{position:absolute;right:var(--pad);top:81px;max-height:calc(100dvh - 100px);z-index:5;overflow:auto;pointer-events:auto;width:min(320px,95vw);padding:13px 15px 16px;box-shadow:0 14px 42px #0009;backdrop-filter:blur(19px)}
+.tray-title{display:flex;align-items:center;justify-content:space-between;font:23px Anton}
+#hideTray,#clearLayer{width:32px;height:32px;font-size:22px}
+#filters{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:12px}
+#filters button{display:grid;justify-items:start;gap:3px;background:#ffffff08;padding:7px;border:1px solid #ffffff24;font-size:13px;border-radius:3px}
+#filters i{font:11px Plex}
+#settings p{color:#cfdfda;font-size:14px;line-height:1.4;margin:13px 0}
+#settings label{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;min-height:44px;font:12px Plex}
+#settings input,#settings select{accent-color:var(--water);width:53%;margin:0}
+#settings select{padding:6px;color:white;background:#0b2426;border:1px solid var(--line);border-radius:3px}
+#pin{border:1px solid var(--line);min-height:39px;margin-top:9px;width:100%;font-size:14px}
+#filters button[aria-pressed=true],#pin[aria-pressed=true]{border-color:var(--water);background:#bbfff828}
+#chem{right:var(--pad);display:flex;align-items:center;top:80px;text-transform:none;font-size:11px;letter-spacing:0}
+#legend{display:grid;gap:6px;padding:9px 5px 9px 12px}
+#legend span{display:flex;gap:8px;align-items:center;justify-content:space-between;width:100%}
+#legend b{min-width:78px;text-align:left}
+#legend i{width:70px;height:6px}
+#legend small{color:var(--water);font-size:11px}
 #notice{left:50%;transform:translateX(-50%);top:90px;max-width:84vw;text-align:center;padding:11px 16px;color:var(--ice);width:max-content;letter-spacing:0;text-transform:none;font-size:14px}
 #dock,#pilot{width:max-content;max-width:96vw;left:50%;transform:translateX(-50%);bottom:max(20px,env(safe-area-inset-bottom))}
 #quest{gap:16px;padding:10px 15px;margin:0 auto 13px;font-size:14px;max-width:90vw;line-height:1.35;min-height:43px}
 #quest b{color:#ff8962;white-space:nowrap}
 #powers{gap:3px;padding:6px;max-width:96vw;overflow:auto;pointer-events:auto}
-#powers button{flex-direction:column;gap:6px;min-width:clamp(70px,7vw,104px);border-radius:5px;height:68px;font-size:13px;font-weight:500;position:relative}
+#powers button{flex-direction:column;gap:6px;min-width:clamp(68px,7.6vw,104px);border-radius:3px;height:64px;font-size:13px;font-weight:500;position:relative}
 #powers svg{height:25px;width:25px;stroke-width:1.5}
-#powers button.locked{color:#a1b0ab}
+#powers button.locked{color:#849892}
 #powers button.locked:after{content:'';position:absolute;right:9px;top:9px;border:1px solid currentColor;width:5px;height:5px;border-radius:4px 4px 0 0;border-bottom-width:5px}
 #powers button.on,.tabs .on,.activeLayer{background:var(--coral);color:#110f09;font-weight:bold}
 #hud button:hover,dialog button:hover{color:#ff9878}
@@ -195,18 +214,18 @@ dialog.wide h2{font-size:clamp(34px,4vw,54px)}
 #panel .choices span{font-size:14px}
 @media(max-width:850px){
   .top{gap:10px}
-  #date,#journal span{display:none}
+  #date,#journal span,#layer span{display:none}
   #timeline{position:static;transform:none;margin-left:auto;padding:0}
-  #journal{margin:0;padding:0 12px}
-  #powers{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;padding:4px}
-  #powers button{min-width:clamp(58px,17vw,86px);height:54px;font-size:11px;gap:3px}
+  #journal,#layer{margin:0;padding:0 12px}
+  #powers{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:1px;padding:4px;max-width:min(96vw,540px);width:min(95vw,calc(var(--cols,4) * 92px))}
+  #powers button{min-width:0;height:54px;font-size:11px;gap:3px}
   #powers svg{width:20px;height:20px}
   #quest{font-size:13px;gap:8px;text-align:left;margin-bottom:8px}
   #quest b{font-size:10px}
   #dock,#pilot{bottom:max(9px,env(safe-area-inset-bottom))}
   #inspector{right:64px;max-height:calc(100dvh - 295px);transform:translateY(-50%);top:43%;width:min(270px,75vw)}
   #depth,#zooms{top:43%}
-  #depth button{min-width:38px;gap:6px}
+  #depth button{min-width:36px;gap:5px}
   #zooms{min-width:42px}
   #notice{top:74px;font-size:12px}
 }
@@ -231,11 +250,11 @@ dialog.wide h2{font-size:clamp(34px,4vw,54px)}
   .top{top:6px}
   #dock{bottom:4px}
   #powers{display:flex;gap:0;padding:2px}
-  #powers button{height:42px;min-width:9.4vw;font-size:10px;gap:1px}
+  #powers button{height:42px;min-width:8.5vw;font-size:10px;gap:1px}
   #powers svg{width:18px;height:18px}
   #quest{margin-bottom:3px;padding:4px 9px;font-size:12px;min-height:27px}
   #depth,#zooms{top:46%}
-  #depth button{min-height:28px}
+  #depth button{height:clamp(23px,7vh,32px)}
   #inspector{top:45%;max-height:calc(100dvh - 145px);transform:translateY(-50%);padding:10px}
   #inspector canvas,#inspector .genome{display:none}
   #notice{top:58px;padding:6px}
@@ -244,8 +263,90 @@ dialog.wide h2{font-size:clamp(34px,4vw,54px)}
 
 @media(max-width:780px){
   body.cellular #inspector{top:72px;transform:none;width:auto;left:15%;right:15%;padding:5px 26px 5px 5px}
-  body.cellular #inspector :is(canvas,.live,.mono,.genome,#more,h3){display:none}
+  body.cellular #inspector :is(canvas,.live,.mono,.genome,#more,h3,.organs){display:none}
   body.cellular #acts{margin:0}
   body.cellular #inspector button{min-height:34px;padding:4px}
   body.cellular #notice{top:126px}
+}
+
+/* Microscope controls */
+#powers button[data-id=light]:not(.on) svg{color:#ffdc72}
+#powers button[data-id=phyto]:not(.on) svg{color:#abf674}
+#powers button[data-id=heat]:not(.on) svg{color:#ff9367}
+#powers button[data-id=rift]:not(.on) svg{color:#83daff}
+#powers button[data-id=mutate]:not(.locked,.on) svg{color:#e4aaff}
+#powers button.on{background:var(--water)}
+#layer.activeLayer:hover,#layer[aria-expanded=true]:hover{color:#052120}
+@media(min-width:851px) and (max-width:1060px){#powers button{min-width:6.95vw}}
+@media(min-width:741px) and (max-height:850px){
+  dialog.wide{padding:18px 26px}
+  dialog.wide h2{font-size:36px}
+  #panel .choices{margin:12px 0;gap:8px}
+  #panel .choices button{padding:9px}
+  #panel .buttons{margin-top:12px}
+  #panel .choices span{font-size:13px}
+}
+@media(max-width:780px){
+  #inspector:not([hidden])~#dock #quest{display:none}
+}
+@media(max-width:480px){#powers button span{font-size:10px;letter-spacing:-.3px}}
+#quest{background:linear-gradient(95deg,#071819f5,#061719e6);border-radius:3px;border-left:3px solid var(--coral)}
+#quest:after{content:'↗';color:#fe956f;font:16px Plex}
+#where{background:transparent}
+#where small{color:var(--water)}
+#where b:after{content:'  ⌄';color:var(--water);font:15px Plex}
+#inspector{border-top:2px solid var(--water);scrollbar-width:thin}
+#inspector h3{color:var(--water)}
+#inspector .organs{font-size:13px;line-height:1.42;color:#cfbafa}
+.organs strong{display:block;color:#a6f2ac}
+#panel .choices small{color:#b4d7d4;font-size:12px;line-height:1.37;margin-top:auto}
+#panel .choices button.ready{border-color:#b3ed74}
+#panel .choices button.ready small{color:#b3ed74}
+.choices button:disabled{opacity:.54;cursor:default}
+.entry img{width:75px;height:60px;object-fit:cover;object-position:left;border-radius:3px}
+.entry .meter{flex:none;font:12px Plex;text-align:right}
+#notice{z-index:2;pointer-events:none}
+@media(max-width:1040px){
+  #date,#journal span,#layer span{display:none}
+  #journal,#layer{padding:0 12px}
+  #habitat{font-size:11px;padding-left:9px}
+}
+@media(max-width:850px){
+  #depth button:before{width:11px}
+  #powers{margin:auto}
+  #chem{top:72px}
+  #tray{top:70px}
+  #habitat{position:absolute;left:0;top:53px;display:flex;gap:12px;border:0;background:#021311d6;padding:6px 9px;border-radius:3px}
+  #notice{top:110px}
+  #quest{min-height:44px}
+  #depth,#zooms{top:45%}
+  #inspector{top:105px;transform:none;max-height:calc(100dvh - 304px)}
+  .entry img{width:42px}
+  #chem{top:99px}
+}
+@media(max-width:600px){
+  #where{max-width:36vw;padding:0 2px}
+  #where small{font-size:8.5px}
+  #where b:after{display:none}
+  .top{gap:5px}
+  #journal,#layer,#timeline button,.round{min-height:40px;min-width:37px;padding:0}
+  #filters button{min-height:45px}
+  #tray{right:2.5vw;max-height:calc(100dvh - 83px)}
+  #panel .choices small{grid-column:2}
+  #legend b{min-width:56px}
+  #legend i{width:52px}
+  .tabs{gap:2px}
+  .tabs button{padding:7px 5px;font-size:13px}
+  #powers button{font-size:10px}
+  body.cellular #inspector{top:98px}
+  #chem:not([hidden])~#inspector{top:145px;max-height:calc(100dvh - 340px)}
+}
+@media(max-height:560px){
+  #habitat{display:none}
+  #tray{top:54px;max-height:calc(100dvh - 62px)}
+  #chem{top:55px}
+  #powers{max-width:96vw;width:auto;flex-wrap:nowrap}
+  #quest{min-height:26px}
+  #depth{gap:2px}
+  #depth,#zooms{top:44%}
 }

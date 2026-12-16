@@ -6,9 +6,17 @@ export const depth=y=>clamp(Math.floor(y/BAND),0,5)
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export const tile=(x,y)=>clamp(Math.floor(x/D),0,NX-1)+NX*clamp(Math.floor(y/D),0,NY-1)
 export const regions=[
-  ['Le berceau',21,.8,'#62f1d5'],['Les jardins inversés',17,.58,'#b59bfd'],
+  ['Le berceau',21,.8,'#62f1d5'],['Les jardins inversés',17,.58,'#b3ee71'],
   ['La faille bleue',11,.26,'#64b7fa'],['La mémoire des sols',25,.15,'#edc586'],
-  ['Les cathédrales',19,.09,'#f28acb'],['Le cœur du monde',32,.04,'#ff8366']
+  ['Les cathédrales',19,.09,'#dfb4ff'],['Le cœur du monde',32,.04,'#ff8366']
+]
+export const biomes=[
+  'La lumière de surface fluctue. Les algues fixent les nutriments et oxygènent l’eau.',
+  'Les filaments suspendus retiennent les spores. Les tapis poussent plus vite.',
+  'Les courants latéraux dispersent les graines et les nageurs.',
+  'Les dépôts organiques se décomposent et libèrent des nutriments.',
+  'Les récifs diffractent la lumière. Cultivez des jardins autour de leurs pointes.',
+  'Les évents chauds enrichissent le fond. Les tissus thermophiles y gagnent de l’énergie.'
 ]
 export const families=[
   // name, colour, mobility, size, photosynthesis, predation, adhesion, sensing
@@ -25,15 +33,38 @@ export const mutations=[
   ['Photosynthèse','Capte la lumière et libère de l’oxygène.',2,'#ffd472'],
   ['Mâchoires','Chasse les organismes plus petits.',3,'#ff6354'],
   ['Adhésion','S’agrège, partage son énergie et bâtit des récifs.',4,'#e4adfc'],
-  ['Antennes','Repère les proies et les dangers de plus loin.',5,'#81ffc6']
+  ['Antennes','Repère les proies et les dangers de plus loin.',5,'#81ffc6'],
+  ['Branchies','Respire dans les eaux pauvres en oxygène.',6,'#61d6ff'],
+  ['Thermophilie','Tolère la chaleur jusqu’à 47 °C.',7,'#ff9944'],
+  ['Lanterne','Éclaire ses voisins et le tapis végétal.',8,'#b8ff76'],
+  ['Broutage','Consomme les tapis de phyto en nageant.',9,'#a4f357'],
+  ['Voile','Double la dérive et transporte des spores.',10,'#edafff'],
+  ['Vacuole','Amplifie le rayon de l’onde en incarnation.',11,'#ffd3c2']
 ]
+// Corresponding traits in the two rows form six complementary pairs.
+export const pairs=[
+  'Nage économique · coût de propulsion réduit',
+  'Cuirasse thermique · énergie au-dessus de 30 °C',
+  'Symbiose lumineuse · halo élargi',
+  'Omnivore · double rendement du broutage',
+  'Radeau · dépose des spores à chaque contact',
+  'Résonance · recharge de l’onde en 1,4 s'
+]
+export const expressed=(l,k)=>!!(l.mods & (1<<k))
+export const paired=(l,k)=>expressed(l,k%6)&&expressed(l,k%6+6)
+export const halfTide=36
+export const tideAt=t=>Math.sin(Math.PI*t/halfTide)
+export const bedSize=NX*BAND/D
+export const frond=.18
+
 export const abilities=[
   ['observe','Observer','Sélectionnez un organisme pour le suivre ou l’incarner.',0],
+  ['phyto','Phyto','Dépose des spores. Éclairez-les pour étendre le tapis végétal.',0],
   ['light','Lumière','Une source éclaire et nourrit les colonies pendant 45 s.',0],
   ['heat','Chaleur','Accélère le métabolisme. La surchauffe épuise l’oxygène.',0],
   ['seed','Semer','Introduit des organismes et des nutriments.',0],
   ['mutate','Mutation','Choisissez un organisme puis un caractère à transmettre.',1],
-  ['rift','Fracture','Ouvre un passage vers la strate voisine la plus proche.',0],
+  ['rift','Fracture','Ouvre ou referme le passage le plus proche. La marée change de sens toutes les 36 s.',0],
   ['gravity','Gravité','Crée un courant qui attire le vivant et les nutriments.',2],
   ['fusion','Fusion','Choisissez deux organismes pour unir leurs patrimoines.',4],
   ['time','Temps','Accélère localement le cycle de vie pendant 30 s.',3],
@@ -49,7 +80,13 @@ export const eras=[
   ['L’inconnu','Incarnez un bâtisseur près d’un récif et lancez une onde.','observe','Chœur collectif']
 ]
 const PI2=2*Math.PI
-const channels=['temp','air','food','glow','vx','vy','clock','bone']
+// Substrate varies over several tiles. Bright local sources can sustain a
+// garden even in the less favourable channels between two banks.
+const substrate=Float32Array.from({length:N},(_,i)=>{
+  const x=i%NX,y=Math.floor(i/NX)
+  return clamp(.64+.46*Math.sin(.53*x+.28*y)+.35*Math.cos(.58*y-.18*x),.045,1)
+})
+const channels=['temp','air','food','glow','vx','vy','clock','bone','phyto','spores']
 export function traits(c){
   const [speed,size,photo,bite,bond,feel]=c.genes
   return {fins:speed>.78?1:0,shell:size>.8?1:0,heart:photo>.6?1:0,
@@ -95,6 +132,8 @@ export class World{
     this.meals=0
     this.body=0
     this.tracked=-1
+    this.cover=regions.map(()=>0)
+    this.blooms=regions.map(()=>false)
     this.events=[]
     this.index=new Map()
     this.buckets=Array.from({length:N},()=>[])
@@ -124,6 +163,7 @@ export class World{
       }
       for(let i=0;i<44;i++) this.grains.push(this.point(z))
     }
+    this.gardens()
     this.census()
     this.note('La première goutte accueille '+this.cells.length+' organismes.')
   }
@@ -136,7 +176,9 @@ export class World{
   }
   branch(name,color,genes,parents=[]){
     const id=this.lines.length
-    const l={id,name:parents.length?name+' '+(id+1):name,color,genes,parents,born:this.time,
+    const form=this.lines[parents[0]]?.form??id
+    const mods=parents.reduce((bits,p)=>bits|this.lines[p].mods,0)
+    const l={id,form,mods,name:parents.length?name+' '+(id+1):name,color,genes,parents,born:this.time,
       count:0,peak:0,extinct:null,maxGen:1,births:0}
     this.lines.push(l)
     return l
@@ -207,6 +249,42 @@ export class World{
     }
     for(let i=0;i<N;i++) field[i]+=diff[i]
   }
+  // Anchored algal mats release mobile spores. Only the latter follow the water.
+  gardens(){
+    for(let z=0;z<6;z++){
+      for(let j=0;j<[5,9,3,2,1,0][z];j++){
+        const x=110+((j*471+z*227+this.seed%347)%1220)
+        const y=95+((j*223+z*149+this.seed%283)%650)
+        this.sow({x,y:y+z*BAND},z===1?138:112)
+      }
+    }
+  }
+  sow(p,r=152){
+    const base=depth(p.y)*bedSize
+    for(let i=base;i<base+bedSize;i++){
+      const u=1-Math.hypot((i%NX+.5)*D-p.x,(Math.floor(i/NX)+.5)*D-p.y)/r
+      if(u<=0) continue
+      this.phyto[i]=Math.min(1,this.phyto[i]+.94*u)
+      this.spores[i]=Math.min(1,this.spores[i]+.72*u)
+    }
+  }
+  vegetation(){
+    this.transport(this.spores,.06,true)
+    for(let i=0;i<N;i++){
+      const b=this.phyto[i],s=this.spores[i]
+      if(b+s<.0001){this.phyto[i]=this.spores[i]=0;continue}
+      const z=Math.floor(i/bedSize),shade=1-b*.53
+      this.glow[i]*=shade
+      const light=Math.min(1,this.glow[i]), warm=clamp((43-this.temp[i])/12,0,1)
+      const bed=this.glow[i]>1?1:substrate[i]
+      const fixation=Math.min(this.food[i],(b*.105+s*.19)*(1-b)*light*warm*bed*(z===1?1.55:1))
+      const loss=b*(.012+.018*(1-bed)+.024*(1-warm)+.018*b*b)
+      this.phyto[i]=clamp(b+fixation-loss,0,1)
+      this.spores[i]=clamp(s*.88+b*b*.037,0,1)
+      this.food[i]=clamp(this.food[i]-fixation+.56*loss,0,2)
+      this.air[i]=clamp(this.air[i]+fixation*1.6+b*(.027*light-.006)-loss*.54,0,1)
+    }
+  }
   environment(){
     this.transport(this.food,.055,true)
     this.transport(this.air,.08,true)
@@ -215,12 +293,27 @@ export class World{
       const y=Math.floor(i/NX)*D,z=depth(y),reg=regions[z]
       this.temp[i]+=(reg[1]-this.temp[i])*.035
       this.air[i]=clamp(this.air[i]+(.64-this.air[i])*.025-Math.max(0,this.temp[i]-30)*.0015,0,1)
-      this.food[i]=clamp(this.food[i]+(.74-this.food[i])*.045,0,1.8)
-      this.glow[i]=reg[2]*(1-.42*(y%BAND)/BAND)
+      const vent=z===5?Math.max(0,Math.sin(i%NX*1.17))**6:0
+      this.temp[i]+=vent*.29
+      const decay=z===3?Math.min(.035,this.bone[i]*.024):0
+      this.bone[i]-=decay
+      this.food[i]=clamp(this.food[i]+(.74-this.food[i])*.045+decay+vent*.025,0,1.8)
+      this.glow[i]=reg[2]*(1-.42*(y%BAND)/BAND)*(z===0?.81+.19*Math.cos(this.time*.09):1)
       this.clock[i]=1
       this.vx[i]=(z===2?33:8)*Math.sin(y*.014+this.time*.27)
       this.vy[i]=5*Math.cos(i%NX*.17+this.time*.23)
       this.bone[i]*=.993
+    }
+    const tide=tideAt(this.time)
+    for(let n=0;n<5;n++){
+      const row=(n+1)*bedSize
+      for(let x=0;x<NX;x++) if(this.above[row+x]){
+        for(let j=-5;j<5;j++){
+          const i=row+x+j*NX
+          this.vy[i]+=tide*88*(1-Math.abs(j+.5)/5)
+          if(j===0 && tide<0) this.food[i]=Math.min(2,this.food[i]-.16*tide)
+        }
+      }
     }
     this.zones=this.zones.filter(f=>f.end>this.time)
     for(const f of this.zones){
@@ -247,9 +340,32 @@ export class World{
       const i=tile(p.x,p.y)
       this.food[i]=Math.min(2,this.food[i]+.18)
       this.air[i]=Math.min(1,this.air[i]+.1)
+      if(depth(p.y)===4) this.glow[i]+=.65
     }
+    for(const c of this.cells){
+      const l=this.lines[c.line]
+      if(!expressed(l,8)) continue
+      const i=tile(c.x,c.y)
+      this.glow[i]=Math.max(.78,this.glow[i])
+      if(paired(l,2)){
+        for(const j of [i-1,i+1,i-NX,i+NX]){
+          if(j>=0 && j<N && Math.abs(i%NX-j%NX)<=1 && (Math.abs(j-i)===1 || this.above[Math.max(i,j)]))
+            this.glow[j]=Math.max(.53,this.glow[j])
+        }
+      }
+    }
+    this.vegetation()
   }
   census(){
+    this.cover.fill(0)
+    for(let i=0;i<N;i++) if(this.phyto[i]>=frond) this.cover[Math.floor(i/bedSize)]++
+    for(let z=0;z<6;z++){
+      this.cover[z]=Math.round(100*this.cover[z]/bedSize)
+      if(this.cover[z]>=30 && !this.blooms[z]){
+        this.blooms[z]=true
+        this.message('Floraison · 30 % de couverture végétale · '+regions[z][0],{x:W/2,y:(z+.5)*BAND})
+      }
+    }
     this.lineDepth=Array.from({length:this.lines.length},()=>[0,0,0,0,0,0])
     for(const l of this.lines) l.count=0
     this.counts=regions.map(()=>0)
@@ -270,21 +386,26 @@ export class World{
       this.history.push({time:this.time,pop:this.cells.length,deaths:this.deaths,births:this.divisions})
       if(this.history.length>120) this.history.shift()
     }
-  }  cast(type,p){
+  }
+  cast(type,p){
     if(!abilities.some(a=>a[0]===type && a[3]<=this.era)) return false
     const x=clamp(p.x,1,W-1),y=clamp(p.y,1,H-1)
     if(type==='rift'){
       const seam=clamp(Math.round(y/BAND),1,5)
       const gates=this.gates[seam-1]
-      if(gates.some(u=>Math.abs(u-x)<85)) return false
-      gates.push(x)
+      const existing=gates.findIndex(u=>Math.abs(u-x)<=104)
+      const closed=existing>=0, center=closed?gates.splice(existing,1)[0]:x
+      if(!closed) gates.push(x)
       this.passages()
-      const point={x,y:seam*BAND}
-      this.message('Passage ouvert entre '+regions[seam-1][0]+' et '+regions[seam][0]+'.',point)
+      const point={x:center,y:seam*BAND}
+      this.message((closed?'Passage refermé entre ':'Passage ouvert entre ')+regions[seam-1][0]+' et '+regions[seam][0]+'.',point)
       this.emit('rift',point)
       return point
     }
-    if(type==='seed'){
+    if(type==='phyto'){
+      this.sow({x,y})
+      this.note('Spores déposées · '+regions[depth(y)][0],p)
+    }else if(type==='seed'){
       if(this.cells.length>3760) return false
       for(let n=0;n<36;n++){
         const c=this.spawn({x,y},this.lines[[0,1,1,3,4,5][n%6]],null,118)
@@ -312,9 +433,11 @@ export class World{
     if(!c || c.dead || !mutations[key] || this.era<1) return
     const [label,,gene,color]=mutations[key]
     const dna=c.genes.slice()
-    dna[gene]=1
+    if(expressed(this.lines[c.line],gene)) return
+    if(gene<6) dna[gene]=1
     if(gene===3) dna[1]=Math.max(.82,dna[1])
     const l=this.branch(label,color,dna,[c.line])
+    l.mods|=1<<gene
     c.line=l.id;c.genes=dna;c.energy=1.48;c.protect=8
     this.tracked=l.id
     l.maxGen=c.generation
@@ -329,6 +452,8 @@ export class World{
     const dna=a.genes.map((v,i)=>(v+b.genes[i])/2)
     dna[4]=1
     const l=this.branch('Chimère','#f4acff',dna,[...new Set([a.line,b.line])])
+    l.mods|=1<<4
+    for(let k=0;k<6;k++) if(expressed(l,k)) dna[k]=1
     a.line=l.id;a.genes=dna;a.energy=1.45;a.protect=10
     this.die(b)
     this.bone[tile(a.x,a.y)]+=2
@@ -358,9 +483,10 @@ export class World{
   pulse(){
     const p=this.host
     if(!p || p.cool>0) return false
-    p.cool=2.8
+    const l=this.lines[p.line]
+    p.cool=paired(l,5)?1.4:2.8
     p.protect=Math.max(p.protect,.65)
-    const r=172+p.genes[5]*58
+    const r=172+p.genes[5]*58+(expressed(l,11)?105:0)
     this.emit('pulse',p,{radius:r})
     for(const food of this.grains){
       if(dist(p,food)<r && this.connected(p,food)) food.pull=1.2
@@ -421,10 +547,12 @@ export class World{
     if(this.cells.length>=3800) return
     let l=this.lines[c.line]
     const dna=childDNA(this,c.genes)
+    for(let k=0;k<6;k++) if(expressed(l,k)) dna[k]=Math.max(.91,dna[k])
     if(this.lines.length<85 && this.random()<.003){
-      const gene=Math.floor(this.random()*6)
-      dna[gene]=this.random()<.5?.05:.98
-      l=this.branch('Variante',mutations[gene][3],dna,[c.line])
+      const gene=Math.floor(this.random()*mutations.length)
+      if(gene<6) dna[gene]=1
+      l=this.branch(mutations[gene][0],mutations[gene][3],dna,[c.line])
+      l.mods|=1<<gene
       this.note(l.name+' diverge de '+this.lines[c.line].name+'.',c)
     }
     const d=this.spawn(c,l,c,18,dna)
@@ -528,15 +656,27 @@ export class World{
     if(x===pad || x===W-pad) a.angle=Math.PI-a.angle
     if(y===pad || y===H-pad) a.angle=-a.angle
     a.x=x;a.y=y
-  }  physiology(c,dt,i,density){
+  }
+  physiology(c,dt,i,density){
     const t=this.temp[i], genes=c.genes,light=this.glow[i]
-    const cost=.013+.008*genes[0]+.005*genes[1]+.006*genes[3]
+    const l=this.lines[c.line]
+    const cost=.013+(paired(l,0)?.002:.008)*genes[0]+.005*genes[1]+.006*genes[3]
     const intake=Math.min(this.food[i],dt*(.051-.046*genes[3])/(1+.22*density))
     this.food[i]-=intake
     const sugar=dt*light*(.018+genes[2]*.039)
     const oxygen=Math.min(this.air[i],dt*cost*.8)
     this.air[i]=Math.min(1,this.air[i]-oxygen+sugar*(c.charge>0?1.8:.7))
-    const stress=Math.max(0,t-35)*.007+(oxygen<dt*cost*.45?.065:0)
+    const stress=Math.max(0,t-(expressed(l,7)?47:35))*.007+(oxygen<dt*cost*.45?(expressed(l,6)?.009:.065):0)
+    if(paired(l,1) && t>30) c.energy+=.025*dt
+    if(expressed(l,9)){
+      const bite=Math.min(dt*.055,this.phyto[i])
+      this.phyto[i]-=bite
+      c.energy+=bite*(paired(l,3)?2:1)
+    }
+    if(expressed(l,10)){
+      c.cargo=Math.max(this.phyto[i],(c.cargo||0)-dt*.035)
+      this.spores[i]=Math.min(1,this.spores[i]+dt*c.cargo*(paired(l,4)&&c.link?.65:.12))
+    }
     c.energy+=intake+sugar-dt*(cost+stress+.001*density)
     c.age+=dt
     if(c.energy<=0 || c.age>105+genes[1]*68){
@@ -565,7 +705,8 @@ export class World{
       c.vx=Math.cos(c.angle)*speed
       c.vy=Math.sin(c.angle)*speed
     }
-    this.move(c,(c.vx+this.vx[i])*dt,(c.vy+this.vy[i])*dt)
+    const drift=expressed(this.lines[c.line],10)?2:1
+    this.move(c,(c.vx+drift*this.vx[i])*dt,(c.vy+drift*this.vy[i])*dt)
   }
   collect(dt){
     const p=this.host
@@ -630,12 +771,22 @@ export class World{
   }
   static load(raw){
     const {version,state}=JSON.parse(raw)
+    const legacy=version===2 && state && !state.phyto && !state.spores
+    if(legacy) for(const k of ['phyto','spores']) state[k]=new Float32Array(N)
     if(version!==2 || !state || !Array.isArray(state.cells) || state.cells.length>3800 ||
       !Array.isArray(state.lines) || !state.lines.length || state.gates?.length!==5 ||
       !channels.every(k=>state[k]?.length===N)) throw Error('Monde incompatible')
     const s=new World(0,true)
     for(const key of Object.keys(state)) if(Object.hasOwn(s,key)) s[key]=state[key]
     for(const k of channels) s[k]=Float32Array.from(state[k])
+    for(const l of s.lines){
+      l.form??=s.lines[l.parents[0]]?.form??l.id%families.length
+      if(l.mods==null){
+        const id=mutations.findIndex(m=>l.name.startsWith(m[0]+' '))
+        l.mods=l.parents.reduce((b,p)=>b|s.lines[p].mods,0)|(id<0?0:1<<id)
+      }
+    }
+    if(legacy) s.gardens()
     for(const c of s.cells){
       if(!s.lines[c.line] || c.genes?.length!==6 || !(c.x>=0 && c.x<=W && c.y>=0 && c.y<=H)) throw Error('Cellule invalide')
       s.index.set(c.id,c)
