@@ -1,144 +1,172 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Slide,distance,genes,strata} from '../life.mjs'
+import {World,W,H,D,NX,BAND,depth,tile,opens,dist,builder,hunter} from '../life.mjs'
 
-function specimen(level=0,seed=12){
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-  const s=new Slide(1350,755,rand)
-  s.level=level
-  s.start()
-  return s
+const run=(w,n)=>{for(let i=0;i<n;i++){w.events=[];w.step()}}
+const sum=a=>a.reduce((x,y)=>x+y,0)
+const sunlight=w=>{
+  const c=w.cells.find(a=>a.line===1 && a.energy>.9)
+  w.cast('light',c)
+  run(w,60)
+  return c
 }
-const tick=(s,n=1)=>{for(let i=0;i<n;i++) s.step(1/60)}
-test('Une population vivante reste bornée et se renouvelle',()=>{
-  const s=new Slide(1350,755)
-  assert.equal(s.cells.length,360)
-  for(let i=0;i<60*90;i++){
-    tick(s)
-    assert.ok(s.cells.length>=280 && s.cells.length<=460)
-  }
-  assert.ok(s.divisions>500 && s.cells.some(c=>c.generation>2))
-  assert.ok(s.cells.every(c=>c.x>=0 && c.x<=s.w && c.y>=0 && c.y<=s.h))
+
+test('Même graine, même colonie dans les six milieux',()=>{
+  const a=new World(22), b=new World(22)
+  assert.equal(a.cells.length,2178)
+  assert.ok(a.counts.every(n=>n>300))
+  run(a,3)
+  run(b,3)
+  assert.equal(a.save(),b.save())
 })
-test('Les caractères hérités varient légèrement',()=>{
-  const s=specimen(),c=s.cells[0],d=s.birth(c)
-  for(const trait of ['size','speed','tint']){
-    assert.ok(Math.abs(c[trait]-d[trait])<=.12)
-    assert.notEqual(c[trait],d[trait])
-  }
+test('Diffusion et courants conservent les quantités avant les apports et les pertes',()=>{
+  const w=new World(1)
+  w.environment()
+  const n=sum(w.food)
+  w.transport(w.food,.055,true)
+  assert.ok(Math.abs(n-sum(w.food))<.001)
+})
+test('La fracture ouvre le même passage aux organismes et aux nutriments',()=>{
+  const w=new World(6)
+  const p={x:18.5*D,y:BAND-3}
+  const i=tile(p.x,p.y)
+  w.food.fill(0);w.food[i]=1
+  w.transport(w.food,.05)
+  assert.equal(w.food[i+NX],0)
+  w.move(p,0,9)
+  assert.equal(depth(p.y),0)
+  w.cast('rift',p)
+  assert.ok(opens(w,p.x,p.y,p.x,BAND+7))
+  assert.ok(!opens(w,2,p.y,2,BAND+7))
+  w.transport(w.food,.05)
+  assert.ok(w.food[i+NX]>0)
+  w.move(p,0,9)
+  assert.equal(depth(p.y),1)
+})
+test('Surchauffe, oxygène, gravité et temps local',()=>{
+  const w=new World(7)
+  const p={x:620,y:380},i=tile(p.x,p.y)
+  assert.equal(w.cast('time',p),false)
+  w.era=3
+  for(const tool of ['time','heat']) w.cast(tool,p)
+  for(let n=0;n<24;n++) w.environment()
+  assert.ok(w.temp[i]>40 && w.air[i]<.4)
+  const before=w.air[i]
+  w.cast('gravity',p)
+  for(let n=0;n<10;n++) w.environment()
+  assert.ok(w.air[i]>before,'Le courant apporte de l’oxygène')
+  assert.ok(w.clock[i]>3 && w.vx[i-2]>0 && w.vx[i+2]<0)
+  w.time=46;w.environment()
+  assert.equal(w.zones.length,0)
+  assert.equal(w.clock[i],1)
+})
+test('Génome, parenté et dispersion des descendants',()=>{
+  const w=new World(16),c=w.cells.find(a=>a.line===0)
+  assert.equal(w.mutate(c,2),undefined)
+  w.era=1
+  w.mutate(c,2)
+  assert.deepEqual(w.lines[c.line].parents,[0])
+  w.divide(c,true)
+  const d=w.cells.at(-1)
   assert.equal(d.generation,c.generation+1)
+  assert.ok(dist(d,c)<19)
+  assert.ok(d.genes[2]>.94)
+  assert.notDeepEqual(d.genes,c.genes)
 })
-test('Pas de prise offerte au départ',()=>{
-  const s=specimen()
-  const food=s.cells.filter(c=>c.gold)
-  assert.ok(food.length>=2 && food.every(c=>distance(c,s.player)>100))
-  tick(s)
-  assert.equal(s.count,0)
+test('La mort de l’hôte rend le contrôle au monde sans interrompre la simulation',()=>{
+  const w=new World(123)
+  const c=w.cells[0]
+  w.inhabit(c)
+  w.step({x:1,y:0})
+  assert.ok(c.x>c.px)
+  w.die(c)
+  assert.equal(w.body,0)
+  assert.ok(w.events.some(e=>e.type==='release'))
+  run(w,20)
+  assert.ok(!w.index.has(c.id) && w.time>2 && w.divisions>0)
 })
-test('Déplacement diagonal, limites du terrain et changement de format',()=>{
-  const s=specimen()
-  s.step(1/60,1,-1)
-  assert.ok(s.player.x>s.w/2 && s.player.y<s.h/2)
-  s.resize(650,1220)
-  for(let i=0;i<205;i++) s.step(1/60,1,-1)
-  assert.equal(s.player.x,622)
-  assert.equal(s.player.y,28)
-  assert.ok(s.cells.every(c=>c.x<=650 && c.y<=1220))
+test('Le prédateur et le joueur partagent des proies réelles',()=>{
+  const w=new World(17),p=w.cells.find(hunter),c=w.cells.find(a=>a.line===1)
+  Object.assign(p,{x:c.x+8,y:c.y})
+  w.inhabit(c)
+  w.pulse()
+  assert.ok(p.stun>0)
+  assert.ok(!w.pulse())
+  w.leave()
+  c.protect=0
+  w.attack(p,c)
+  assert.ok(c.dead && p.meal===1 && w.kills===1)
 })
-test('Une onde attire les proies, paralyse les prédateurs et se recharge',()=>{
-  const s=specimen(),h=s.hunters[0]
-  Object.assign(h,{x:s.player.x+80,y:s.player.y})
-  s.pulse()
-  assert.ok(h.stun>0 && h.vx>0)
-  const first=s.delay
-  tick(s,30)
-  assert.ok(s.count>0)
-  s.pulse()
-  assert.ok(s.delay<first)
-  tick(s,180)
-  assert.equal(s.delay,0)
+test('Extinction et réensemencement restent locaux',()=>{
+  const w=new World(11),p={...w.cells[0]}
+  w.era=5
+  const n=w.cells.length
+  w.cast('purge',p)
+  assert.ok(w.cells.length<n && w.cells.length>0)
+  assert.ok(w.bone[tile(p.x,p.y)]>=1)
+  const after=w.cells.length
+  w.cast('seed',p)
+  assert.equal(w.cells.length,after+36)
 })
-test('Un prédateur consomme réellement la même proie',()=>{
-  const s=specimen(4),h=s.hunters[0],c=s.cells.find(c=>c.gold)
-  Object.assign(c,{x:h.x,y:h.y})
-  s.hunt(1/60)
-  assert.ok(!s.cells.includes(c) && h.r>26)
-  assert.equal(s.count,0)
+test('Les sept découvertes par des interventions dans le même monde',()=>{
+  const w=new World(42)
+  sunlight(w)
+  assert.equal(w.era,1)
+  const c=w.cells.find(a=>a.line===0)
+  w.mutate(c,4)
+  assert.equal(w.era,2)
+  w.inhabit(c)
+  for(const f of w.grains.slice(0,4)){f.x=c.x+75;f.y=c.y}
+  w.pulse()
+  run(w,10)
+  assert.ok(w.meals>=3 && w.era===3)
+  w.leave()
+  w.cast('rift',{x:W/2,y:BAND})
+  const traveler=w.cells[0]
+  traveler.x=W/2;traveler.y=BAND-3
+  w.move(traveler,0,8)
+  assert.equal(w.era,4)
+  const partner=w.cells.find(a=>a.line===1)
+  w.fuse(c,partner)
+  assert.equal(w.era,5)
+  assert.ok(builder(c) && w.lines[c.line].parents.length===2)
+  w.cast('seed',c)
+  w.cast('light',c)
+  run(w,60)
+  assert.equal(w.era,6)
+  const h=w.cells.find(a=>builder(a)&&w.reefs.some(f=>dist(a,f)<110))
+  assert.ok(h)
+  w.inhabit(h);w.pulse()
+  assert.equal(w.era,7)
+  assert.ok(w.cells.filter(a=>a.charge>0).length>=5)
+  const t=w.time
+  run(w,5)
+  assert.ok(w.time>t)
 })
-test('Les charges sont précédées par une immobilisation',()=>{
-  const s=specimen(2),needle=s.hunters.find(h=>h.type==='needle')
-  needle.timer=.6
-  tick(s)
-  assert.equal(Math.hypot(needle.vx,needle.vy),0)
-  tick(s,40)
-  assert.ok(needle.charge>0)
+test('Rechargement du monde incarné, avec hérédité, grille et passages',()=>{
+  const w=new World(7)
+  w.cast('rift',{x:682,y:BAND+5})
+  w.cast('light',w.cells[0])
+  run(w,40)
+  w.inhabit(w.cells[23])
+  const data=w.save(), r=World.load(data)
+  assert.ok(data.length<2200000)
+  assert.deepEqual(w.gates,r.gates)
+  assert.deepEqual(r.above,w.above)
+  assert.equal(r.host.id,w.host.id)
+  assert.equal(r.state,w.state)
+  assert.equal(r.cells.length,w.cells.length)
+  assert.equal(r.divisions,w.divisions)
+  assert.deepEqual(r.flags,w.flags)
+  assert.ok(Math.abs(r.food[0]-w.food[0])<.001)
+  run(r,5)
+  assert.ok(r.time>w.time)
+  assert.throws(()=>World.load('{}'))
 })
-test('Une onde annule un anneau hostile à proximité',()=>{
-  const s=specimen(5)
-  s.hunters[0].timer=.01
-  tick(s)
-  assert.equal(s.rings.length,1)
-  const ring=s.rings[0]
-  ring.r=distance(ring,s.player)
-  s.pulse()
-  assert.equal(s.rings.length,0)
-})
-test('Les dégâts respectent la protection et la mort fige le jeu',()=>{
-  const s=specimen()
-  s.hurt({})
-  s.hurt({})
-  assert.equal(s.hp,2)
-  for(let i=0;i<2;i++){s.shield=0;s.hurt({})}
-  assert.equal(s.state,'lost')
-  tick(s)
-  assert.equal(s.time,0)
-})
-test('Les séries expirent et la symbiose rapporte une prise supplémentaire',()=>{
-  const s=specimen()
-  s.traits.split=1
-  for(let i=0;i<4;i++) s.absorb(s.player)
-  assert.equal(s.count,5)
-  assert.equal(s.score,140)
-  tick(s,160)
-  assert.equal(s.combo,0)
-})
-test('Six strates et cinq mutations, sans perte de la colonie',()=>{
-  const s=specimen(),original=s.cells[0]
-  for(let i=0;i<strata.length;i++){
-    assert.equal(s.level,i)
-    assert.equal(s.state,'play')
-    assert.equal(s.count,0)
-    for(let j=0;j<s.goal && s.state==='play';j++) s.absorb(s.player)
-    if(i===5) break
-    assert.equal(s.state,'choice')
-    assert.equal(new Set(s.options).size,3)
-    assert.ok(s.options.every(key=>genes[key]))
-    s.evolve('invalid')
-    assert.equal(s.state,'choice')
-    s.evolve(s.options[0])
-    assert.equal(s.cells[0],original)
-  }
-  assert.equal(s.state,'won')
-  assert.equal(Object.values(s.traits).reduce((a,b)=>a+b),5)
-})
-test('Partie jouée de bout en bout avec déplacements et ondes uniquement',()=>{
-  const s=specimen()
-  for(let i=0;i<60*180 && s.state==='play';i++){
-    const p=s.player
-    let food,nearest=Infinity
-    for(const c of s.cells)if(c.gold){
-      let d=distance(c,p)
-      if(s.hunters.some(h=>!h.stun && distance(c,h)<130)) d+=350
-      if(d<nearest){food=c;nearest=d}
-    }
-    if(s.hunters.some(h=>!h.stun && distance(p,h)<150) ||
-       s.rings.some(r=>Math.abs(distance(p,r)-r.r)<85)) s.pulse()
-    s.step(1/60,food?food.x-p.x:1,food?food.y-p.y:0)
-    if(s.state==='choice'){
-      const pick=['shell','reach','wave','fins','heart','split','toxin'].find(k=>s.options.includes(k))
-      s.evolve(pick)
-    }
-  }
-  assert.equal(s.state,'won','Fin en strate '+(s.level+1)+' après '+s.count+' prises')
-  assert.ok(s.score>0 && s.eaten>0 && s.divisions>0)
+test('La population se renouvelle sans sortir de la coupe ni dépasser le plafond',()=>{
+  const w=new World(701)
+  run(w,950)
+  assert.ok(w.cells.length>1500 && w.cells.length<=3800)
+  assert.ok(w.cells.every(c=>c.x>=0&&c.x<=W&&c.y>=0&&c.y<=H&&Number.isFinite(c.energy)))
+  assert.ok(w.divisions>500 && w.kills>0 && w.lines.slice(0,6).every(l=>l.count))
 })

@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#061414">
-  <meta name="description" content="Pilotez une cellule parmi des centaines d’organismes vivants. Absorbez, mutez et survivez aux six strates sous le microscope.">
-  <title>STRATES — Survie cellulaire</title>
+  <meta name="description" content="Façonnez un monde microscopique, regardez évoluer ses lignées et incarnez leurs descendants.">
+  <title>STRATES — La genèse du vivant</title>
   <link rel="icon" href="./favicon.svg">
   <link rel="preload" href="./assets/anton.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/vitreola.webp" as="image">
@@ -23,35 +23,57 @@
   </svg>
   <div id="field"></div>
   <canvas id="scope" aria-label="Milieu microscopique animé"></canvas>
-  <header>
+  <header id="mast">
     <div id="population"><i></i><span id="pop"></span> organismes</div>
-    <div id="stage" hidden><span id="step"></span><b id="name"></b></div>
     <nav>
       <button class="tool" id="sound" aria-label="Couper le son"><svg><use href="#speaker"/></svg></button>
       <button class="tool" id="fullscreen" aria-label="Plein écran"><svg><use href="#expand"/></svg></button>
-      <button class="tool" id="pause" aria-label="Pause" hidden><svg><use href="#stop"/></svg></button>
     </nav>
   </header>
   <main id="home">
     <section class="intro">
-      <div class="kicker"><span class="bars"></span>Survie cellulaire</div>
+      <div class="kicker"><span class="bars"></span>La genèse du vivant</div>
       <h1>STRATES</h1>
-      <p>Absorbez les cellules dorées. Mutez pour survivre aux six strates.</p>
+      <p>Façonnez un écosystème. Suivez une lignée. Incarnez ses descendants.</p>
       <div class="actions">
-        <button id="start" class="primary">Jouer <svg><use href="#arrow"/></svg></button>
-        <button id="guide" class="text"><svg><use href="#book"/></svg>Comment jouer</button>
+        <button id="start" class="primary"><span id="launch">Créer un monde</span> <svg><use href="#arrow"/></svg></button>
+        <button id="guide" class="text"><svg><use href="#book"/></svg>Guide</button>
       </div>
     </section>
     <div id="scale"><span>50 µm</span></div>
     <div id="label"><small>Fig. 01</small> <em>Vitreola mirabilis</em></div>
     <div id="record" hidden></div>
   </main>
-  <section id="hud" hidden aria-label="Plongée">
-    <div id="vitals"><div id="life"></div><span id="score"></span></div>
-    <div id="progress"><div><i></i><span id="target"></span></div><div class="track"><div id="bar"></div></div></div>
-    <div id="help" role="status"></div>
-    <button id="pulse"><svg><use href="#burst"/></svg><span id="pulseName">Onde</span><kbd>Espace</kbd></button>
-    <div id="stats"></div>
+  <section id="hud" hidden aria-label="Microscope">
+    <div class="top">
+      <button id="options" class="round" aria-label="Menu" title="Menu et sauvegarde">☰</button>
+      <button id="where"><small id="region"></small><b id="regionTitle"></b></button>
+      <div id="timeline">
+        <button id="pause" aria-label="Pause"></button>
+        <button id="speed" title="Accélérer le temps">×1</button>
+        <span id="date"></span>
+      </div>
+      <button id="journal" aria-label="Carnet" title="Découvertes, lignées et journal"><svg><use href="#book"/></svg><span>Carnet</span></button>
+    </div>
+    <div id="depth" aria-label="Strates"></div>
+    <div id="zooms">
+      <button id="plus" aria-label="Zoom avant">+</button>
+      <button id="magnify" title="Changer d’échelle"></button>
+      <button id="minus" aria-label="Zoom arrière">−</button>
+      <button id="layer" aria-label="Filtres du microscope" title="Filtres du microscope"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></button>
+    </div>
+    <div id="chem" hidden></div>
+    <div id="notice" role="status" hidden></div>
+    <aside id="inspector" hidden></aside>
+    <div id="dock">
+      <button id="quest"></button>
+      <div id="powers" aria-label="Pouvoirs"></div>
+    </div>
+    <div id="pilot" hidden>
+      <button id="release" class="secondary">Quitter le corps</button>
+      <div><b id="hearts"></b><span id="vigor"></span></div>
+      <button id="pulse"><svg><use href="#burst"/></svg><span id="cooldown"></span></button>
+    </div>
   </section>
   <dialog id="panel" aria-labelledby="heading"></dialog>
   <script type="module" src="./main.mjs"></script>
