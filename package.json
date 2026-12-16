@@ -1,12 +1,11 @@
 {
-  "name": "strate",
-  "version": "0.3.0",
+  "name": "strates",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Un \u00e9cosyst\u00e8me incr\u00e9mental en pixel art, sans serveur ni d\u00e9pendances.",
   "scripts": {
-    "test": "node tests/ecosystem.test.mjs",
-    "check": "node --check main.mjs && node --check ecosystem.mjs && node --check fluids.mjs && node --check render.mjs && node --check engine-worker.mjs && node --check storage.mjs && node --check audio.mjs && node --check progression.mjs",
-    "start": "python3 -m http.server 4173 --bind 127.0.0.1"
+    "start": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check main.mjs && node --check life.mjs && node --check lens.mjs && node --check audio.mjs && node --check server.mjs"
   }
 }
