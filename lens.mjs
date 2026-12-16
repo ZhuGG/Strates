@@ -1,4 +1,4 @@
-import {W,H,BAND,D,NX,NY,depth,clamp,tile,radius,hunter,builder,traits,regions,opens} from './life.mjs'
+import {W,H,BAND,D,NX,NY,depth,clamp,tile,radius,hunter,builder,traits,regions,opens,mutations,expressed,tideAt,frond} from './life.mjs'
 const tau=Math.PI*2
 const {cos,sin,PI}=Math
 const image=new Image()
@@ -122,118 +122,154 @@ function specimen(g,w,h,t,aim){
 }
 
 
-const slides=['lame','spirale','fievre'].map(name=>{
+function texture(name){
   const img=new Image()
   img.src=new URL('./assets/'+name+'.webp',import.meta.url)
   return img
-})
-const colors={heat:'#ff5629',light:'#ffdd78',gravity:'#9edaff',time:'#deb0ff',rift:'#ffe0a4',purge:'#ff4322',mutate:'#db9bff',chorus:'#ecff9b',hurt:red,reef:'#f7bafe'}
-export const layers={normal:'Vivant',food:'Nutriments',air:'Oxygène',temp:'Température',glow:'Lumière',genes:'Lignées'}
+}
+const sprites=[image,pollen,parasite,...['tisseuse','nacree','mousse'].map(texture)]
+export const slides=['lagune','jardin','spirale','sediment','prisme','fievre'].map(texture)
+const colors={phyto:'#b6ff78',heat:'#ff5629',light:'#ffdd78',gravity:'#9edaff',time:'#deb0ff',rift:'#ffe0a4',purge:'#ff4322',mutate:'#db9bff',chorus:'#ecff9b',hurt:red,reef:'#f7bafe'}
+export const layers={normal:'Vivant',phyto:'Phyto',spores:'Spores',food:'Nutriments',air:'Oxygène',temp:'Température',glow:'Lumière',flow:'Courants',genes:'Lignées'}
+// Domain, colour stops, units and a short interpretation for the layer tray.
+export const scales={
+  phyto:[0,1,'#101528','#167351','#cbff5c','%','Tapis fixés · la densité augmente vers le jaune.'],
+  spores:[0,.5,'#160d32','#803495','#ffcbf0','%','Spores mobiles · les courants transportent les foyers.'],
+  food:[0,1.5,'#100d24','#a9572d','#ffe77b','%','Nutriments dissous · alimente les colonies.'],
+  air:[0,1,'#6e173c','#17396a','#5cfff7','%','Oxygène · les poches roses épuisent les cellules.'],
+  temp:[8,48,'#2252e4','#812c50','#ffbd41','°C','Température · le stress thermique commence à 35 °C.'],
+  glow:[0,2,'#0e122d','#78538d','#fff8a5','%','Éclairement · dépasse 100 % près des sources.'],
+  flow:[0,100,'#131630','#156195','#9cffff','µm/s','Vitesse de l’eau · les flèches indiquent la dérive.']
+}
+export const reading=(k,v)=>Math.round(v*(scales[k][5]==='%'?100:1))+' '+scales[k][5]
+function sampleAt(s,k,i){return k==='flow'?Math.hypot(s.vx[i],s.vy[i]):s[k][i]}
+const ramps={}
+for(const [k,scale] of Object.entries(scales)){
+  const stops=scale.slice(2,5).map(hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16)))
+  ramps[k]=Array.from({length:101},(_,n)=>{
+    const a=n<50?0:1,u=n/50-a
+    return 'rgb('+stops[a].map((v,j)=>Math.round(v*(1-u)+stops[a+1][j]*u)).join(',')+')'
+  })
+}
 export function scaleText(z){return '×'+Math.round(10**z).toLocaleString('fr-FR')}
 
-// Radial chambers, nuclei, cilia and filaments are drawn at specimen scale.
-// At colony scale simplified geometry keeps several thousand cells legible.
+// Appendages are anchored to the swimming axis, independently of the
+// rotating inner chambers. Low magnifications keep the same silhouette.
+function organs(g,l,t,close){
+  const has=k=>expressed(l,k)
+  const w=close?.025:.095
+  const curve=(x,y,b,c,d,e,f,h,col,width=w)=>{
+    g.beginPath();g.moveTo(x,y);g.bezierCurveTo(b,c,d,e,f,h)
+    g.lineWidth=width;g.strokeStyle=col;g.stroke()
+  }
+  g.lineCap='round'
+  if(has(1)) for(let j=0;j<8;j++){
+    const a=j*PI/4
+    g.beginPath();g.arc(0,0,1.14,a,a+.72)
+    g.lineWidth=.11;g.strokeStyle='#ddfffdc9';g.stroke()
+  }
+  if(has(2)) for(let j=0;j<9;j++){
+    const a=j*tau/9+t*.17
+    g.beginPath();g.ellipse(.89*cos(a),.89*sin(a),.086,.21,a,0,tau)
+    g.fillStyle='#ffdc45';g.fill()
+  }
+  for(const s of [-1,1]){
+    const breath=.11*sin(t*3)
+    if(has(0)) for(let i=0;i<3;i++){
+      const v=.65*sin(t*5-i*.84)
+      curve(-.54,s*.2,-1.62,s*(.42+v),-1.9,s*(.4-v),-3.1+i*.36,s*(.19+v*.63+i*.21),'#89e9ff')
+    }
+    if(has(3)){
+      const jaw=s*(.25+breath)
+      curve(.7,s*.48,1.2,s*.73,1.59,jaw,1.49,jaw*.43,'#ff5537',.17)
+      for(let j=0;j<4;j++) line(g,.91+j*.13,s*(.49-j*.05),1.01+j*.12,s*(.28-j*.04),'#ffe2ce',w)
+    }
+    if(has(4)) for(let j=0;j<3;j++){
+      const a=s*(1.9+j*.35)+breath
+      const x=1.38*cos(a),y=1.38*sin(a)
+      line(g,x*.53,y*.53,x,y,'#ecc0ff',w)
+      circle(g,x,y,.127,'#f1bdff',.065)
+    }
+    if(has(5)){
+      curve(.52,s*.46,.89,s*.72,.87,s*1.6,1.92,s*(1.3+breath),'#6bffbf')
+      circle(g,1.92,s*(1.3+breath),.105,'#77ffc7')
+    }
+    if(has(6)) for(let j=0;j<6;j++){
+      const x=.29-j*.13
+      curve(x,s*.67,x+.25,s*1.21,x-.33,s*1.54,x-.47,s*(1.25+breath),'#58daff',w*1.27)
+    }
+    if(has(7)) for(let j=0;j<7;j++){
+      const a=s*(.28+j*.4)
+      line(g,.76*cos(a),.76*sin(a),1.28*cos(a),1.28*sin(a),'#ff8237',.075)
+      circle(g,1.25*cos(a),1.25*sin(a),.073,'#ffb465')
+    }
+    if(has(9)) for(let j=0;j<6;j++){
+      const y=s*(.04+j*.083)
+      curve(.72,y,1.04,y,1.1,y*1.45,1.27+breath,y*1.47,'#9bff54',w)
+    }
+    if(has(10)){
+      g.beginPath();g.moveTo(.4,s*.51)
+      g.bezierCurveTo(-.52,s*2.35,-1.39,s*(1.25+breath),-1.9,s*1.63)
+      g.quadraticCurveTo(-1,s*.14,.4,s*.51)
+      g.fillStyle='#d465ff66';g.fill();g.strokeStyle='#eda4ff';g.lineWidth=w;g.stroke()
+      for(let j=0;j<7;j++) line(g,0,s*.56,-.44-.144*j,s*(1.31+breath),'#f4cbff8f',w*.55)
+    }
+    if(has(11)){
+      circle(g,-.45,s*.45,.45,'#ffb3a966')
+      circle(g,-.45,s*.45,.45,'#ffe7df',w*1.3)
+      circle(g,-.31,s*.44,.14,'#fff7dd')
+    }
+  }
+  if(has(8)){
+    const x=1+.18*sin(t*2)
+    curve(.2,-.55,.33,-2.14,1.1,-2.18,x,-1.58,'#bbee91',w)
+    halo(g,x,-1.58,1.37,'#bcff32d4')
+    circle(g,x,-1.58,.22,'#edff89')
+  }
+}
 function organism(g,c,l,r,t,close=false){
-  const [speed,size,photo,,bond,feel]=c.genes
-  const p=hunter(c),sym=builder(c)
-  const tone=l.color
-  const phase=c.phase+t*.04
+  const id=l.form??c.line, src=sprites[id], phase=c.phase+t*.04
   g.save()
   g.globalCompositeOperation='screen'
-  if(c.line===0 && close){
-    anatomy(g,r,t,traits(c),true)
-    g.restore()
-    return
-  }
+  if(id===0 && close) anatomy(g,r,t,traits(c),true)
   g.scale(r,r)
-  if(p || c.line===0 || c.line===1){
-    g.imageSmoothingQuality='medium'
-    const src=p?parasite:c.line===0?image:pollen
-    if(src.naturalWidth && (p||c.line===0||c.line===1)){
-      const s=p?1.38:1.04
-      g.drawImage(src,-s,-s,2*s,2*s)
-      if(!close && c.line!==0){g.restore();return}
-    }
-  }
-  if(!p && speed>.38){
-    const n=close?Math.ceil(speed*6):1
-    for(let i=0;i<n;i++){
-      const v=sin(t*4+c.phase*.2+i*1.1)
-      g.beginPath()
-      g.moveTo(-.6,0)
-      g.bezierCurveTo(-1.35,.8*v,-1.7,-v,-1.5-speed*1.3,1-(i+1)*2/(n+1)+v*.42)
-      g.lineWidth=close?.018:.09
-      g.strokeStyle=tone+'a6'
-      g.stroke()
-    }
-  }
-  if(!p && c.line!==0 && c.line!==1){
-    const lobes=3+Math.round(bond*6)
-    g.scale(1,.55+.4*size)
-    g.beginPath()
-    const n=close?100:24
-    for(let i=0;i<n;i++){
-      const a=i*tau/n, d=.91+.115*sin(a*lobes+phase)+.055*cos(a*3+phase)
-      g.lineTo(cos(a)*d,sin(a)*d)
-    }
-    g.closePath()
-    g.fillStyle=tone+'31'
-    g.fill()
-    g.lineWidth=close?.025:.104
-    g.strokeStyle=tone
-    g.stroke()
+  if(id!==0 || !close){
+    const s=[1.05,1.1,1.36,1.45,1.38,1.32][id]
+    g.save()
+    if(id===3 || id===5) g.rotate(.22*sin(phase*.4))
+    if(src?.naturalWidth) g.drawImage(src,-s,-s,2*s,2*s)
+    else circle(g,0,0,.85,l.color)
+    g.restore()
     if(close){
-      for(let j=0;j<lobes;j++){
-        g.save()
-        g.rotate(tau*j/lobes)
-        for(let side of [-1,1]){
-          g.beginPath()
-          g.moveTo(.23,0)
-          g.bezierCurveTo(.36,side*.4,.66,side*.18,.9+.06*sin(phase+j),0)
-          g.strokeStyle=tone+'9c';g.lineWidth=.014;g.stroke()
+      const n=28+Math.floor(c.genes[5]*37)
+      for(let i=0;i<n;i++){
+        const a=tau*i/n, d=.24+.57*(.5+.5*sin(i*38+phase*.6))
+        const b=a+t*.18
+        circle(g,cos(b)*d,sin(b)*d,.017+.009*sin(i*8),i%4?l.color:gold,.009)
+        if(id===4 || id===2 || id===0){
+          const q=a+.13*sin(t*4+i*.44)
+          line(g,.84*cos(a),.66*sin(a),1.18*cos(q),.91*sin(q),l.color+'a1',.012)
         }
-        for(let k=0;k<8;k++) circle(g,.39+k*.066,.048*sin(phase*.6+k+j),.016+.009*sin(k*9),tone+'aa')
-        g.restore()
       }
-      for(let j=0;j<94;j++){
-        const a=j*2.4, r=.14+.7*Math.sqrt((j*23%97)/97)
-        const x=r*cos(a+t*.06), y=r*sin(a+t*.06)
-        circle(g,x,y,.007+.015*(.5+.5*cos(j*71)),j%7?tone+'7a':gold)
-      }
-      halo(g,.05,0,.54,tone+'76')
+      halo(g,0,0,1.21,l.color+'33')
     }
-    if(size>.75) circle(g,0,0,1.08,tone,.054)
-    for(let i=0;i<lobes;i++){
-      const a=i*tau/lobes
-      circle(g,.69*cos(a),.69*sin(a),.115+.07*photo,tone+'ad',close?.035:0)
-      if(sym) line(g,.12*cos(a),.12*sin(a),1.25*cos(a),1.25*sin(a),tone+'aa',.047)
+    if((id===0||id===4||id===2) && !expressed(l,0)){
+      const v=sin(t*4+phase)
+      g.beginPath();g.moveTo(-.68,0)
+      g.bezierCurveTo(-1.35,.8*v,-1.79,-v,-1.86-c.genes[0]*.74,v*.39)
+      g.lineWidth=close?.026:.074;g.strokeStyle=l.color+'a6';g.stroke()
     }
-    circle(g,.05,0,.32+.04*sin(phase),(photo>.72?gold:tone)+(close?'a6':'ff'))
-    circle(g,.13,-.08,.12,'#fff9d6')
   }
-  if(close){
-    const n=25+Math.floor(feel*57)
-    for(let i=0;i<n;i++){
-      const a=tau*i/n, ll=1.09+.18*feel+.13*sin(i*74)
-      const b=a+.07*sin(5*t+i*.38)
-      const x=ll*cos(b),y=ll*sin(b)
-      line(g,.88*cos(a),.88*sin(a),x,y,tone+'ad',.009)
-      if(i%4===0) circle(g,x,y,.022,tone)
-      const u=a+t*.18, f=.28+.38*(.5+.5*sin(i*38+phase*.6))
-      circle(g,cos(u)*f,sin(u)*f,.025+.016*sin(i*8),i%4?tone:gold,.009)
-    }
-    if(speed>.8) circle(g,0,0,1.2,tone+'50',.018)
-    halo(g,0,0,1.28,tone+'45')
-  }
+  if(l.mods) organs(g,l,t+phase*.1,close)
   g.restore()
 }
 export function portrait(canvas,c,l,t=0){
   const g=canvas.getContext('2d')
   g.clearRect(0,0,canvas.width,canvas.height)
   g.save()
-  g.translate(canvas.width*.53,canvas.height*.5)
-  g.rotate(-.43)
-  organism(g,c,l,Math.min(canvas.width,canvas.height)*.353,t,true)
+  g.translate(canvas.width*.54,canvas.height*(expressed(l,8)?.60:.5))
+  g.rotate(l.mods?-.12:-.43)
+  organism(g,c,l,Math.min(canvas.width,canvas.height)*(l.mods?.262:.347),t,true)
   g.restore()
 }
 
@@ -252,23 +288,98 @@ function mineral(g,f,t){
   }
   g.restore()
 }
-function barrier(g,s,n,px){
-  const y=BAND*n
+function water(g,s,n,t,px,tl,br){
+  const y=BAND*n,tone=regions[n][3]
+  if(px>2.5) return
+  // Rising vesicles and suspended matter cross the focal plane at different speeds.
+  for(let k=0;k<117;k++){
+    const u=(k*.618+t*(.006+.002*(k%5)))%1
+    const a=18+(k*359.7+n*191)%1400+11*cos(k+u*8)
+    const b=y+BAND*(1-u)
+    if(a<tl.x || b<tl.y || a>br.x || b>br.y) continue
+    const size=k%8?.68+k%3*.45:2+k%7
+    circle(g,a,b,size,tone+'47',.55)
+    circle(g,a-size*.34,b-size*.44,size*.22,'#cdfbff99')
+  }
+}
+function garden(g,s,t,px,tl,br){
+  const start=Math.max(0,Math.floor(tl.y/D)-2), end=Math.min(NY,Math.ceil(br.y/D)+2)
+  const left=Math.max(0,Math.floor(tl.x/D)-2),right=Math.min(NX,Math.ceil(br.x/D)+2)
+  g.save()
+  g.globalCompositeOperation='screen'
+  for(let row=start;row<end;row++){
+    const z=depth(row*D)
+    for(let col=left;col<right;col++){
+      const i=row*NX+col, b=s.phyto[i],sp=s.spores[i]
+      if(b<.06 && sp<.035) continue
+      const x=(col+.5)*D+10*sin(i*463),y=(row+.5)*D+9*cos(i*15)
+      if(sp>.035 && px<2) for(let j=0;j<Math.ceil(sp*7);j++){
+        const a=t*.9+i*15+j*57
+        circle(g,x+14*cos(a)+s.vx[i]*.16,y+17*sin(a)+s.vy[i]*.16,1.35,'#cfff74b0')
+      }
+      if(b<.06) continue
+      g.globalAlpha=Math.min(.76,b*(.94+.28*cos(i*83)))
+      if(px>2.5){circle(g,x,y,23,'#99ec58ab');continue}
+      const lime=z===1?'#ccfc5a':z>2?'#eec451':'#6dff88'
+      halo(g,x,y,18+b*42,lime+'52')
+      if(b>=frond){
+        const d=z===1?1:-1
+        for(let k=0;k<(b>.46 && i%4===0?3:2);k++){
+          const length=(23+18*cos(i*192+k*42)+51*b)
+          const swing=sin(t*1.45+i+k)*.15+s.vx[i]*.009+.31*cos(i*15)
+          const v=d*length, u=length*((k-.95)*.49+swing)
+          g.beginPath();g.moveTo(x,y)
+          g.quadraticCurveTo(x+u*.36+5,y+v*.78,x+u,y+v)
+          g.strokeStyle=lime+'ab';g.lineWidth=.85+b;g.stroke()
+          const leaves=px>1.7?3:4+i%4
+          for(let a=1;a<=leaves;a++){
+            const l=a/leaves
+            const ax=x+(u*.72+10)*l*(1-l)+u*l*l,ay=y+v*l*(1.56-.56*l)
+            const side=a%2?1:-1
+            g.beginPath()
+            g.ellipse(ax+side*2,ay,1+b*1.6,i%5?2+5*b:1+b*2,side*.83+swing,0,tau)
+            g.fillStyle=lime+(a%2?'7e':'bc');g.fill()
+            if(px<.65){g.strokeStyle=lime;g.lineWidth=.36;g.stroke();circle(g,ax,ay,1,lime)}
+          }
+        }
+      }
+      g.globalAlpha=1
+    }
+  }
+  g.restore()
+}
+function barrier(g,s,n,px,t){
+  const y=BAND*n, a=regions[n-1][3],b=regions[n][3]
   g.save()
   g.translate(0,y)
+  const bed=g.createLinearGradient(0,-24,0,24)
+  for(const [v,col] of [[0,a+'a3'],[.21,a+'40'],[.5,'#02080c'],[.8,b+'45'],[1,b+'a0']]) bed.addColorStop(v,col)
+  const height=x=>16+6*sin(x*.034+n)+4*cos(x*.075)+2*sin(t*.4+x*.02)
   for(let i=0;i<240;i++){
-    const x=i*6
-    if(opens(s,x,y-1,x,y+1)) continue
-    const a=8+14*(.5+.5*sin(i*.27+n))+9*cos(i*63)
-    line(g,x,-a,x,a*.82,'#1b302e',7)
-    line(g,x,-a,x,-a+5,'#86b4a577',5)
-    circle(g,x,cos(i*13)*a*.6,3+i%5,'#a4cdb64a',1)
+    const x=i*6,u=height(x),v=height(x+6)
+    if(opens(s,x+3,y-1,x+3,y+1)) continue
+    g.fillStyle='#061216'
+    g.fillRect(x,-u,6.4,2*u)
+    g.fillStyle=bed;g.fillRect(x,-u,6.4,2*u)
+    line(g,x,-u,x+6,-v,a+'c9',1.65)
+    line(g,x,u,x+6,v,b+'c9',1.65)
+    if(i%2===0){
+      const offset=cos(i*13)*u*.5
+      circle(g,x+3,offset,3+i%5,(i%4?a:b)+'88',1)
+      circle(g,x+1,offset-2,1.6,(i%4?a:b)+'ad')
+    }
+    if(i%5===0) line(g,x,-u,x+8,-u-9-9*sin(i),a+'88',1)
   }
+  const flux=tideAt(s.time), dir=flux>=0?1:-1
   for(const x of s.gates[n-1]){
-    halo(g,x,0,100,'#82fae33d')
-    for(let i=-1;i<=1;i+=2){
-      line(g,x-9,i*21,x,i*31,mint,1.8*px)
-      line(g,x+9,i*21,x,i*31,mint,1.8*px)
+    halo(g,x,0,125,dir>0?'#abff7a56':'#ffb4515c')
+    for(let j=0;j<52;j++){
+      const v=dir*(((t*.5+j*.618)%1)*168-84), u=x+84*sin(j*915)+6*cos(v*.06)
+      line(g,u,v,u,v-dir*(3+11*Math.abs(flux)),dir>0?'#c3ff7494':'#ffcc6bb4',1.6)
+    }
+    for(let i=-1;i<=1;i++){
+      line(g,x-9,i*21,x,i*21+dir*9,mint,1.75*px)
+      line(g,x+9,i*21,x,i*21+dir*9,mint,1.75*px)
     }
   }
   g.restore()
@@ -281,20 +392,20 @@ export class Lens{
     this.aim=0
     this.layer='normal'
     this.effects=[]
-    this.field=document.createElement('canvas')
-    this.field.width=NX
-    this.field.height=NY
-    this.fieldContext=this.field.getContext('2d')
+    this.opacity=.72
+    this.split=.5
     this.reset()
     this.resize()
   }
   reset(){
     this.x=this.tx=W/2
     this.y=this.ty=BAND/2
-    this.z=this.tz=1.12
+    this.z=this.tz=1.01
     this.follow=0
     this.effects=[]
-    this.lastField=''
+    this.fields={}
+    this.compare=null
+    this.probe=null
   }
   resize(){
     this.w=innerWidth;this.h=innerHeight
@@ -329,15 +440,24 @@ export class Lens{
     if(p){
       const offset=s.host?0:(this.w>780?115:0)/this.scale(this.tz)
       this.tx=p.px+(p.x-p.px)*alpha+offset
-      this.ty=p.py+(p.y-p.py)*alpha+(this.w<=780 && !s.host?(this.tz>3?22:this.h*.23)/this.scale(this.tz):0)
+      this.ty=p.py+(p.y-p.py)*alpha+(!s.host?(this.tz>3?20:this.w<=780?this.h*.23:0)/this.scale(this.tz):0)
     }
     const a=reduced?1:1-Math.exp(-dt*(p?15+this.z*4:10))
     this.z+=(this.tz-this.z)*a
     this.s=this.scale(this.z)
+    if(p && !s.host && this.z>3){
+      // Fit the whole specimen, including long acquired appendages.
+      const fit=Math.min(this.h-266,this.w-(this.w>780?465:81))*.5
+      const peak=Math.max(2,fit/((s.lines[p.line].mods?2.16:1.55)*radius(p)))
+      this.s+=(Math.min(this.s,peak)-this.s)*clamp((this.z-3)*2,0,1)
+      this.tx=p.px+(p.x-p.px)*alpha+(this.w>780?143:0)/this.s
+      this.ty=p.py+(p.y-p.py)*alpha+23/this.s
+    }
     const edge=Math.min(W/2,this.w*.37/this.s)
     const end=Math.min(H/2,this.h*.28/this.s)
-    this.x+=(clamp(this.tx,edge,W-edge)-this.x)*a
-    this.y+=(clamp(this.ty,end,H-end)-this.y)*a
+    const followDetail=p&&!s.host&&this.z>3
+    this.x+=((followDetail?this.tx:clamp(this.tx,edge,W-edge))-this.x)*a
+    this.y+=((followDetail?this.ty:clamp(this.ty,end,H-end))-this.y)*a
   }
   title(t){
     const {g,dpr,w,h}=this
@@ -351,21 +471,47 @@ export class Lens{
     }
     specimen(g,w,h,t,this.aim)
   }
-  chemical(s){
-    const key=this.layer+Math.floor(s.tick/3)
-    if(key!==this.lastField){
-      const ctx=this.fieldContext
-      this.lastField=key
-      ctx.clearRect(0,0,NX,NY)
+  chemical(s,k,tl,br,px,t,right){
+    const edge=this.world(this.w*this.split,0).x
+    const g=this.g
+    g.save()
+    if(this.compare){
+      g.beginPath();g.rect(right?edge:tl.x,tl.y,right?br.x-edge:edge-tl.x,br.y-tl.y);g.clip()
+    }
+    if(!this.fields[k]){
+      const canvas=document.createElement('canvas')
+      canvas.width=NX;canvas.height=NY
+      this.fields[k]={canvas,ctx:canvas.getContext('2d')}
+    }
+    const field=this.fields[k],frame=Math.floor(s.tick/3)
+    if(field.frame!==frame){
+      field.frame=frame
+      const [low,high]=scales[k]
       for(let i=0;i<NX*NY;i++){
-        let v=s[this.layer][i]
-        if(this.layer==='temp') v=(v-8)/42
-        ctx.fillStyle='hsla('+clamp(235-v*205,0,230)+',84%,48%,.40)'
-        ctx.fillRect(i%NX,Math.floor(i/NX),1,1)
+        const level=clamp(Math.round(100*(sampleAt(s,k,i)-low)/(high-low)),0,100)
+        field.ctx.fillStyle=ramps[k][level]
+        field.ctx.fillRect(i%NX,Math.floor(i/NX),1,1)
       }
     }
-    this.g.drawImage(this.field,0,0,W,H)
-  }  draw(s,dt,alpha,selected,aim){
+    g.globalAlpha=this.opacity
+    g.drawImage(field.canvas,0,0,W,H)
+    g.globalAlpha=1
+    if(k==='flow' && px<2.6){
+      for(let i=0;i<NX*NY;i++){
+        const x=(i%NX+.5)*D,y=(Math.floor(i/NX)+.5)*D
+        if(x<tl.x || x>br.x || y<tl.y || y>br.y) continue
+        const v=sampleAt(s,k,i)
+        if(v<1) continue
+        const a=Math.atan2(s.vy[i],s.vx[i]),dx=cos(a),dy=sin(a)
+        const r=Math.min(16,6+v*.14),u=((t*(.55+v*.013)+i*.61)%1-.5)*8
+        const xx=x+dx*(r+u),yy=y+dy*(r+u)
+        line(g,x+dx*(u-r),y+dy*(u-r),xx,yy,'#e1ffffbd',1.25)
+        for(const d of [-1,1])line(g,xx,yy,xx-dx*5+dy*d*4,yy-dy*5-dx*d*4,'#edffff',1.4)
+      }
+    }
+    g.restore()
+  }
+  draw(s,dt,alpha,selected,aim){
     this.camera(s,dt,alpha)
     const {g,dpr,w,h}=this, px=1/this.s
     const t=reduced?0:s.time+alpha*.1
@@ -379,20 +525,26 @@ export class Lens{
     const tl=this.world(-60,-60),br=this.world(w+60,h+60)
     const visible=(c,r=0)=>c.x>=tl.x-r&&c.x<=br.x+r&&c.y>=tl.y-r&&c.y<=br.y+r
     for(let n=depth(tl.y);n<=depth(br.y);n++){
-      const y=BAND*n,bg=slides[Math.floor(n/2)],tone=regions[n][3]
+      const y=BAND*n,bg=slides[n],tone=regions[n][3]
       g.fillStyle='#031010'
       g.fillRect(0,y,W,BAND)
-      g.globalAlpha=.55
+      g.globalAlpha=.91
       if(bg.naturalWidth) g.drawImage(bg,0,y,W,BAND)
       g.globalAlpha=1
-      g.fillStyle=tone+'0e'
+      g.fillStyle=tone+'08'
       g.fillRect(0,y,W,BAND)
+      water(g,s,n,t,px,tl,br)
       for(let j=0;j<9;j++){
         const x=75+(j*797+231*n)%1290,py=y+110+(j*571+117*n)%620
         halo(g,x,py,270,tone+'0d')
       }
     }
-    if(!['genes','normal'].includes(this.layer)) this.chemical(s)
+    garden(g,s,t,px,tl,br)
+    const overlay=!!scales[this.layer]
+    if(overlay){
+      this.chemical(s,this.layer,tl,br,px,t,false)
+      if(this.compare) this.chemical(s,this.compare,tl,br,px,t,true)
+    }
     for(const f of s.zones){
       if(!visible(f,f.r)) continue
       const color=colors[f.type],a=Math.min(1,(f.end-s.time)/3)
@@ -408,12 +560,12 @@ export class Lens{
       circle(g,f.x,f.y,14,color,1.3*px)
       g.globalAlpha=1
     }
-    for(let n=1;n<6;n++) if(n*BAND>tl.y && n*BAND<br.y) barrier(g,s,n,px)
+    for(let n=1;n<6;n++) if(n*BAND>tl.y && n*BAND<br.y) barrier(g,s,n,px,t)
     for(const f of s.reefs) if(visible(f,70)) mineral(g,f,s.time)
     for(const f of s.grains){
       if(!visible(f))continue
       const x=(f.px??f.x)*(1-alpha)+f.x*alpha,y=(f.py??f.y)*(1-alpha)+f.y*alpha
-      const r=s.body?7:4
+      const r=s.body?7:3.4
       halo(g,x,y,r*3.1,'#ffb52998')
       circle(g,x,y,r,gold)
       circle(g,x,y,r*.54,'#fffada')
@@ -430,6 +582,7 @@ export class Lens{
       const x=c.px+(c.x-c.px)*alpha,y=c.py+(c.y-c.py)*alpha
       const l=s.lines[c.line],r=radius(c),real=r*this.s
       const focus=s.tracked===c.line && (selected || this.layer==='genes' || this.follow)
+      g.globalAlpha=overlay && c.id!==special?.46:this.layer==='genes' && s.tracked>=0 && !focus?.19:1
       if((this.layer==='genes' && real<25 && c.id!==special)||real<4){
         circle(g,x,y,Math.max(1.05*px,r*.68),l.color)
       }else{
@@ -441,9 +594,11 @@ export class Lens{
         g.rotate(c.pose)
         if(c.stun) g.globalAlpha=.45
         else if(s.body && c.id!==s.body && !hunter(c)) g.globalAlpha=.54
+        else if(!overlay && !focus && c.id!==special && real<14) g.globalAlpha=.84
         organism(g,c,l,r,t,real>31)
         g.restore()
       }
+      g.globalAlpha=1
       if(c.charge>0) halo(g,x,y,r*(2.5+.85*sin(c.phase)),'#c7ff63ba')
       if(focus && !s.body) circle(g,x,y,r+3.5*px,l.color+'c0',px)
       if(c.id===special){
@@ -451,7 +606,7 @@ export class Lens{
           halo(g,x,y,r*2.1,'#adfff94e')
           if(!c.cool){
             g.setLineDash([3*px,9*px])
-            circle(g,x,y,172+c.genes[5]*58,'#bafff762',px)
+            circle(g,x,y,172+c.genes[5]*58+(expressed(l,11)?105:0),'#bafff762',px)
             g.setLineDash([])
           }
         }
@@ -475,9 +630,15 @@ export class Lens{
         const r=radius(c),u=c.px+(c.x-c.px)*alpha,v=c.py+(c.y-c.py)*alpha
         const large=w>780
         g.font=(12*px)+'px Plex'
-        const points=[['Noyau',0,0,.58,-.38],['Membrane',-.78,.13,-.94,.76],['Cils',-.65,-.78,-.96,-1.06]]
+        const l=s.lines[c.line],a=c.pose??c.angle
+        const points=[['Noyau',l.form===4?.72:0,0,1.14,-.38],['Membrane',-.65,.4,-1.16,.85]]
+        const mod=mutations.findLastIndex((_,k)=>expressed(l,k))
+        if(mod>=0){
+          const anchors=[[-2,.3],[0,-1.14],[0,-.89],[1.32,.37],[-1.02,.92],[1.92,-1.3],[0,-1.2],[0,-1.25],[1,-1.58],[1.18,.23],[-.81,-1.06],[-.45,.45]]
+          points.push([mutations[mod][0],...anchors[mod],-1.09,-1.12])
+        }
         for(const [text,x,y,tx,ty] of points){
-          const xx=u+x*r,yy=v+y*r
+          const xx=u+(x*cos(a)-y*sin(a))*r,yy=v+(x*sin(a)+y*cos(a))*r
           const bx=clamp(u+tx*r,this.x-(w/2-70)*px,this.x+(w/2-70)*px)
           const by=clamp(v+ty*r,this.y-(this.cy-85)*px,this.y+(h-this.cy-(large?164:204))*px)
           line(g,xx,yy,bx,by,'#d4fff8c7',px)
@@ -511,35 +672,45 @@ export class Lens{
       circle(g,aim.x,aim.y,aim.r,(colors[aim.type]||mint)+'19')
     }
     g.restore()
-    if(this.z>=.69 && !['genes','normal'].includes(this.layer)){
-      const sample=aim||{x:this.x,y:this.y}
-      const i=tile(sample.x,sample.y), q=this.screen(sample)
-      const value=this.layer==='temp'?s.temp[i].toFixed(1)+' °C':Math.round(s[this.layer][i]*100)+' %'
-      const bx=clamp(q.x+22,10,w-160), by=clamp(q.y-56,64,h-100)
+    if(overlay && this.compare){
+      const x=w*this.split
+      line(g,x,0,x,h,'#ffffffaa',1)
+      for(const [side,k] of [[-1,this.layer],[1,this.compare]]){
+        g.fillStyle='#061413f0';g.fillRect(x+(side<0?-101:2),h*.27,99,23)
+        g.font='11px Plex';g.textAlign='center';g.fillStyle='white'
+        g.fillText(layers[k],x+side*51,h*.27+15)
+      }
+    }
+    if(this.z>=.69 && overlay){
+      const sample=this.probe||aim||{x:this.x,y:this.y}
+      const i=tile(sample.x,sample.y),q=this.screen(sample)
+      if(q.x<0||q.y<0||q.x>w||q.y>h||sample.x<0||sample.x>W||sample.y<0||sample.y>H)return
+      const bx=clamp(q.x+(q.x>w*.59?-198:22),8,w-179), by=clamp(q.y-66,68,h-150)
       circle(g,q.x,q.y,9,mint,1)
       line(g,q.x-14,q.y,q.x+14,q.y,mint,1)
       line(g,q.x,q.y-14,q.x,q.y+14,mint,1)
-      g.fillStyle='#061413ed'
-      g.fillRect(bx,by,148,46)
-      g.font='12px Plex'
-      g.textAlign='left'
-      g.fillStyle=mint
-      g.fillText(layers[this.layer]+' · '+value,bx+7,by+17)
-      g.fillStyle='#effcea'
-      g.fillText('Flux '+Math.round(Math.hypot(s.vx[i],s.vy[i]))+' µm/s',bx+7,by+34)
+      g.fillStyle='#061413ee';g.fillRect(bx,by,173,48)
+      g.font='11px Plex';g.textAlign='left'
+      const other=this.compare||(this.layer==='flow'?'spores':'flow')
+      for(const [n,k] of [this.layer,other].entries()){
+        g.fillStyle=scales[k][4]
+        g.fillText(layers[k]+'  '+reading(k,sampleAt(s,k,i)),bx+9,by+18+18*n)
+      }
     }
     if(this.z<.69){
       g.font='12px Plex'
       g.textAlign='left'
       for(let i=0;i<6;i++){
         const p=this.screen({x:W,y:(i+.5)*BAND})
-        const left=Math.min(p.x+14,w-153)
+        const left=Math.min(p.x+14,w-164)
         g.fillStyle='#061413ed'
-        g.fillRect(left-5,p.y-21,156,40)
+        g.fillRect(left-5,p.y-25,172,54)
         g.fillStyle=regions[i][3]
-        g.fillText('0'+(i+1)+'   '+s.counts[i],left,p.y-4)
+        g.fillText('0'+(i+1)+'   '+s.counts[i]+' org.',left,p.y-10)
         g.fillStyle='#f6f2de'
-        g.fillText(regions[i][0],left,p.y+14)
+        g.fillText(regions[i][0],left,p.y+5)
+        g.fillStyle='#beea94'
+        g.fillText('Phyto '+s.cover[i]+' % · '+regions[i][1]+' °C',left,p.y+21)
       }
     }
   }

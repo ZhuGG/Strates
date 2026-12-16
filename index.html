@@ -48,11 +48,13 @@
     <div class="top">
       <button id="options" class="round" aria-label="Menu" title="Menu et sauvegarde">☰</button>
       <button id="where"><small id="region"></small><b id="regionTitle"></b></button>
+      <button id="habitat" title="Biotopes et marées" aria-label="Biotopes et marées"><b id="tide"></b><span id="weather"></span></button>
       <div id="timeline">
         <button id="pause" aria-label="Pause"></button>
         <button id="speed" title="Accélérer le temps">×1</button>
         <span id="date"></span>
       </div>
+      <button id="layer" aria-expanded="false" aria-controls="tray" aria-label="Calques" title="Calques · L"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Calques</span></button>
       <button id="journal" aria-label="Carnet" title="Découvertes, lignées et journal"><svg><use href="#book"/></svg><span>Carnet</span></button>
     </div>
     <div id="depth" aria-label="Strates"></div>
@@ -60,9 +62,19 @@
       <button id="plus" aria-label="Zoom avant">+</button>
       <button id="magnify" title="Changer d’échelle"></button>
       <button id="minus" aria-label="Zoom arrière">−</button>
-      <button id="layer" aria-label="Filtres du microscope" title="Filtres du microscope"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></button>
     </div>
-    <div id="chem" hidden></div>
+    <div id="tray" hidden>
+      <div class="tray-title">Calques <button id="hideTray" aria-label="Fermer les calques">×</button></div>
+      <div id="filters"></div>
+      <div id="settings">
+        <p id="advice"></p>
+        <label>Opacité<input type="range" min="10" max="100" value="72" id="opacity"></label>
+        <label>Comparer<select id="compare"></select></label>
+        <label id="curtain" hidden>Séparation<input type="range" min="20" max="80" value="50" id="divider"></label>
+        <button id="pin" aria-pressed="false">Fixer une sonde</button>
+      </div>
+    </div>
+    <div id="chem" hidden><button id="legend"></button><button id="clearLayer" aria-label="Retirer le calque">×</button></div>
     <div id="notice" role="status" hidden></div>
     <aside id="inspector" hidden></aside>
     <div id="dock">

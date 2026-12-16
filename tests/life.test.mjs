@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {World,W,H,D,NX,BAND,depth,tile,opens,dist,builder,hunter} from '../life.mjs'
+import {World,W,H,D,NX,BAND,depth,tile,opens,dist,builder,hunter,expressed,paired,halfTide} from '../life.mjs'
 
 const run=(w,n)=>{for(let i=0;i<n;i++){w.events=[];w.step()}}
 const sum=a=>a.reduce((x,y)=>x+y,0)
@@ -169,4 +169,89 @@ test('La population se renouvelle sans sortir de la coupe ni dépasser le plafon
   assert.ok(w.cells.length>1500 && w.cells.length<=3800)
   assert.ok(w.cells.every(c=>c.x>=0&&c.x<=W&&c.y>=0&&c.y<=H&&Number.isFinite(c.energy)))
   assert.ok(w.divisions>500 && w.kills>0 && w.lines.slice(0,6).every(l=>l.count))
+})
+
+test('Le phyto s’étend sous lumière et modifie les ressources',()=>{
+  const w=new World(22),p={x:660,y:H-360},i=tile(p.x,p.y)
+  assert.equal(w.cover[5],0)
+  w.cast('phyto',p)
+  const seeded=w.cover[5],dark=World.load(w.save())
+  const bare=new World(22)
+  w.cast('light',p);bare.cast('light',p)
+  for(let n=0;n<65;n++){w.environment();dark.environment();bare.environment()}
+  w.census();dark.census()
+  assert.ok(w.cover[5]>seeded && w.cover[5]>dark.cover[5])
+  assert.ok(w.phyto[i]>dark.phyto[i])
+  assert.ok(w.air[i]>dark.air[i])
+  assert.ok(w.food[i]<bare.food[i])
+  assert.ok(w.glow[i]<bare.glow[i])
+  assert.ok(w.air[i]>bare.air[i])
+})
+test('Les marées inversent le passage et sa fermeture bloque les spores',()=>{
+  const w=new World(3),p={x:660,y:BAND-4},i=tile(p.x,p.y)
+  w.time=halfTide*.5
+  w.cast('rift',p)
+  w.environment()
+  assert.ok(w.vy[i]>50)
+  w.spores.fill(0);w.spores[i]=1
+  w.transport(w.spores,.06,true)
+  assert.ok(w.spores[i+NX]>.12)
+  w.time=halfTide*1.5
+  w.environment()
+  assert.ok(w.vy[i]<-50)
+  w.cast('rift',p)
+  assert.equal(w.gates[0].length,0)
+  w.spores.fill(0);w.spores[i]=1
+  w.transport(w.spores,.06,true)
+  assert.equal(w.spores[i+NX],0)
+  w.move(p,0,9)
+  assert.equal(depth(p.y),0)
+})
+test('Les deux lignées transmettent leurs adaptations et la forme reste identifiable',()=>{
+  const w=new World(82),a=w.cells.find(c=>c.line===4),b=w.cells[0]
+  w.era=4
+  w.mutate(a,11);w.mutate(b,5)
+  w.fuse(a,b)
+  const l=w.lines[a.line]
+  assert.equal(l.form,4)
+  assert.ok(paired(l,5))
+  assert.equal(a.genes.length,6)
+  assert.equal(w.mutate(a,5),undefined)
+  w.divide(a,false)
+  const child=w.cells.at(-1)
+  assert.ok(expressed(w.lines[child.line],11))
+  w.inhabit(a);w.pulse()
+  assert.equal(a.cool,1.4)
+  assert.ok(w.events.find(e=>e.type==='pulse').radius>300)
+  const r=World.load(w.save())
+  assert.equal(r.lines[r.host.line].mods,l.mods)
+})
+test('Broutage, transport par voile et éclairage de la strate abyssale',()=>{
+  const w=new World(1),c=w.cells.at(-1)
+  w.era=1
+  c.x=620;c.y=H-220
+  for(const key of [9,10,8,2]) w.mutate(c,key)
+  const i=tile(c.x,c.y)
+  w.environment()
+  assert.ok(w.glow[i-1]>.5)
+  w.cast('phyto',c)
+  const before=w.phyto[i]
+  w.physiology(c,.1,i,1)
+  assert.ok(w.phyto[i]<before && c.cargo>.3)
+  w.physiology(c,.1,i+5,1)
+  assert.ok(w.spores[i+5]>0)
+})
+test('Les sauvegardes 2.0 retrouvent les textures et les jardins sans changer la population',()=>{
+  const w=new World(401)
+  w.era=1
+  w.mutate(w.cells[0],3)
+  const data=JSON.parse(w.save()),s=data.state
+  for(const k of ['cover','blooms','phyto','spores']) delete s[k]
+  for(const l of s.lines){delete l.mods;delete l.form}
+  const r=World.load(JSON.stringify(data))
+  assert.deepEqual(r.counts,w.counts)
+  assert.equal(r.lines.at(-1).form,w.lines.at(-1).form)
+  assert.ok(expressed(r.lines.at(-1),3))
+  assert.ok(r.cover[0]>0 && r.cover[1]>0)
+  run(r,5)
 })
